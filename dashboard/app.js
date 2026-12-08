@@ -19,8 +19,8 @@
       else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
       else node.setAttribute(k, v);
     }
-    for (const c of children.flat()) {
-      if (c == null) continue;
+    for (const c of children.flat(3)) {
+      if (c == null || c === false) continue;
       node.append(c.nodeType ? c : document.createTextNode(String(c)));
     }
     return node;
@@ -33,22 +33,66 @@
                   "B": "Benign", "Conflicting": "Labs conflict", "Other": "No single label" };
   const COLOR = { P: "var(--c-P)", LP: "var(--c-LP)", VUS: "var(--c-VUS)", LB: "var(--c-LB)", B: "var(--c-B)",
                   conf: "url(#conflict)", none: "var(--c-none)" };
-  const CHIP_BG = { ...COLOR, conf: "linear-gradient(135deg, var(--c-LP) 50%, var(--c-LB) 50%)" };
+  const CONFLICT_KEY = "linear-gradient(135deg, var(--c-LP) 50%, var(--c-LB) 50%)";
 
-  function chip(category, text) {
-    const g = GROUP[category] || "none";
-    return el("span", { class: "chip" }, el("i", { style: `background:${CHIP_BG[g]}` }), text || PLAIN[category] || category);
+  // The five labels in their order, with the care-changing line drawn between the second and the
+  // third. The steps a label covers are filled; "P/LP" and "B/LB" cover two.
+  const STEPS = ["P", "LP", "VUS", "LB", "B"];
+  const COVERS = { "P": ["P"], "LP": ["LP"], "P/LP": ["P", "LP"], "VUS": ["VUS"], "LB": ["LB"], "B/LB": ["LB", "B"], "B": ["B"] };
+  function scale(category) {
+    const on = COVERS[category] || [];
+    const node = el("span", { class: "scale" + (category === "Conflicting" ? " conflict" : ""), "aria-hidden": "true" });
+    STEPS.forEach((s, i) => {
+      if (i === 2) node.append(el("b"));
+      node.append(el("i", { class: on.includes(s) ? s : null }));
+    });
+    return node;
+  }
+  function label(category, text) {
+    const words = text || PLAIN[category] || category;
+    return el("span", { class: words.length > 30 ? "label long" : "label" }, scale(category), el("span", {}, words));
   }
 
+  // Labs of one variant by side, with the line where it falls among them.
   function split(r) {
-    const total = (r.n_path || 0) + (r.n_vus || 0) + (r.n_benign || 0);
     const bar = el("span", { class: "split", role: "img",
-      "aria-label": `${r.n_path} disease-causing side, ${r.n_vus} uncertain, ${r.n_benign} harmless side` });
-    if (!total) return bar;
-    [["n_path", "var(--c-P)"], ["n_vus", "var(--c-VUS)"], ["n_benign", "var(--c-B)"]].forEach(([k, c]) => {
-      if (r[k]) bar.append(el("i", { style: `flex:${r[k]} 1 0;background:${c}` }));
-    });
+      "aria-label": `${r.n_path || 0} disease-causing side, ${r.n_vus || 0} uncertain, ${r.n_benign || 0} harmless side` });
+    const seg = (k, c) => (r[k] ? el("i", { style: `flex:${r[k]} 1 0;background:${c}` }) : null);
+    if ((r.n_path || 0) + (r.n_vus || 0) + (r.n_benign || 0)) {
+      bar.append(...[seg("n_path", "var(--c-P)"), el("b"), seg("n_vus", "var(--c-VUS)"), seg("n_benign", "var(--c-B)")].filter(Boolean));
+    }
     return bar;
+  }
+  const labsCell = (r) => el("span", { class: "labs" }, el("span", { class: "n" }, num(r.n_labs || 0)), split(r));
+
+  // A variant's name in ClinVar is "transcript(gene):change (protein change)". People read the change;
+  // the transcript is reference detail, so the parts are set apart.
+  const NAME = /^(N[CGMR]_\d+(?:\.\d+)?)(?:\([^)]+\))?:(\S+)(?:\s+\((p\.[^)]+)\))?$/;
+  const variantName = (r) => r.name || r.variant_name || `Variation ${r.variation_id}`;
+  function nameParts(r) {
+    const full = variantName(r), m = NAME.exec(full);
+    return m ? { full, transcript: m[1], change: m[2], protein: m[3] || "" } : { full, transcript: "", change: full, protein: "" };
+  }
+  const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+  // A name cut to the room it has in a chart, measured in the chart's own type.
+  const ruler = document.createElement("canvas").getContext("2d");
+  function textWidth(s) {
+    ruler.font = `12.5px ${css("--sans")}`;
+    return ruler.measureText(s).width;
+  }
+  function fitted(s, px) {
+    if (textWidth(s) <= px) return s;
+    let n = s.length;
+    while (n > 1 && ruler.measureText(s.slice(0, n) + "…").width > px) n--;
+    return s.slice(0, n).trimEnd() + "…";
+  }
+  function variantCell(r) {
+    const p = nameParts(r);
+    return [el("b", { class: "gene" }, r.gene || "no gene"),
+            el("span", { class: "hgvs", title: p.full }, short(p.change, 46)),
+            p.protein || p.transcript ? el("span", { class: "also" },
+              p.protein ? el("span", { class: "p" }, p.protein) : null,
+              p.transcript ? el("span", { class: "tx" }, p.transcript) : null) : null];
   }
 
   const tip = {
@@ -65,23 +109,44 @@
     },
     hide() { this.node.hidden = true; },
   };
-  const tipRow = (color, label, value, cls) =>
-    el("div", { class: "row" }, color ? el("i", { class: "key " + (cls || "line"), style: `background:${color}` }) : null,
-       el("b", {}, value), el("span", { class: "t" }, label));
+  const tipRow = (color, name, value, cls) =>
+    el("div", { class: "row" }, color ? el("i", { class: cls == null ? "line" : cls, style: `background:${color}` }) : null,
+       el("b", {}, value), el("span", { class: "t" }, name));
 
+  // A table. opts.page shows that many rows first, with a control for the rest; opts.pick makes a
+  // row open its variant.
+  let PICKED = null;
   function table(node, columns, rows, opts = {}) {
-    const head = el("thead", {}, el("tr", {}, columns.map((c) => el("th", { class: c.num ? "num" : null, scope: "col" }, c.head))));
-    const body = el("tbody", {}, rows.map((r) => {
-      const tr = el("tr", {}, columns.map((c) => el("td", { class: c.num ? "num" : null }, c.cell(r))));
+    const step = opts.page || rows.length;
+    let shown = 0;
+    const head = el("thead", {}, el("tr", {}, columns.map((c) => el("th", { class: c.cls || (c.num ? "num" : null), scope: "col" }, c.head))));
+    const body = el("tbody"), foot = el("tfoot");
+    const row = (r) => {
+      const tr = el("tr", {}, columns.map((c) => el("td", { class: c.cls || (c.num ? "num" : null) }, c.cell(r))));
       if (opts.pick) {
         tr.className = "pick";
         tr.tabIndex = 0;
+        tr.dataset.vid = r.variation_id;
+        if (String(r.variation_id) === PICKED) tr.setAttribute("aria-current", "true");
         tr.addEventListener("click", () => opts.pick(r));
         tr.addEventListener("keydown", (e) => { if (e.key === "Enter") opts.pick(r); });
       }
       return tr;
-    }));
-    node.replaceChildren(head, body);
+    };
+    const more = (n) => {
+      body.append(...rows.slice(shown, shown + n).map(row));
+      shown = Math.min(rows.length, shown + n);
+      foot.replaceChildren();
+      const left = rows.length - shown;
+      if (left > 0) {
+        foot.append(el("tr", {}, el("td", { colspan: columns.length },
+          el("button", { type: "button", class: "more", onclick: () => more(step) }, `Show ${num(Math.min(step, left))} more`),
+          left > step ? el("button", { type: "button", class: "more", onclick: () => more(left) }, `Show all ${num(rows.length)}`) : null,
+          el("span", { class: "hint" }, `${num(shown)} of ${num(rows.length)} shown`))));
+      }
+    };
+    more(step);
+    node.replaceChildren(head, body, foot);
     if (!rows.length && opts.empty) node.replaceChildren(el("caption", { class: "empty" }, opts.empty));
   }
 
@@ -89,37 +154,43 @@
     const wrap = figure.querySelector(".numbers .table-wrap");
     if (!wrap) return;
     const t = el("table");
-    table(t, columns, rows);
+    table(t, columns, rows, { page: 12 });
     wrap.replaceChildren(t);
   }
 
   function legend(node, items) {
     node.replaceChildren(...items.map((it) =>
-      el("span", {}, el("i", { class: "key " + (it.cls || ""), style: `background:${it.color}` }), it.label)));
+      el("span", {}, el("i", { class: it.cls || null, style: `background:${it.color}` }), it.label)));
   }
 
-  function svgIn(figure, width, height) {
-    const holder = figure.classList && figure.classList.contains("plot") ? figure : figure.querySelector(".plot");
+  // Charts are drawn at the width of their place on the page, so text keeps its size, and drawn
+  // again when the window changes width. A chart that needs more room than a narrow window has
+  // scrolls sideways inside its own box.
+  const plotOf = (fig) => (fig.classList.contains("plot") ? fig : fig.querySelector(".plot"));
+  const widthOf = (fig, min, max) => Math.max(min, Math.min(max, Math.floor(plotOf(fig).clientWidth) || max));
+  function svgIn(fig, width, height) {
+    const holder = plotOf(fig);
     holder.replaceChildren();
-    return d3.select(holder).append("svg").attr("viewBox", `0 0 ${width} ${height}`).attr("role", "img")
-      .style("max-width", width + "px");
+    return d3.select(holder).append("svg").attr("viewBox", `0 0 ${width} ${height}`)
+      .attr("width", width).attr("height", height).attr("role", "img");
   }
+  const CHARTS = [];
+  const chart = (draw) => { CHARTS.push(draw); draw(); };
 
   const monthDate = (m) => new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1);
-  const variantName = (r) => r.name || r.variant_name || `Variation ${r.variation_id}`;
   const fetchJson = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
 
-  // ---- hero: the care-changing line over time ---------------------------------------
+  // ---- the care-changing line over time -------------------------------------------------
   function careLine(releases) {
     const fig = $("care-line");
-    const W = 1180, H = 300, m = { l: 46, r: 12, t: 16, b: 30 };
+    const W = widthOf(fig, 660, 1344), H = 300, m = { l: 46, r: 22, t: 16, b: 30 };
     const rows = releases.filter((r) => r.seq > 0);
     const real = rows.filter((r) => !r.layout_change);
     const top = d3.max(real, (r) => Math.max(r.variant_to_path, r.variant_from_path)) || 1;
     const x = d3.scaleTime().domain([monthDate(rows[0].month), d3.timeMonth.offset(monthDate(rows[rows.length - 1].month), 1)])
       .range([m.l, W - m.r]);
     const y = d3.scaleLinear().domain([-top, top]).nice(6).range([H - m.b, m.t]);
-    const bw = Math.max(1.5, (W - m.l - m.r) / rows.length - 2);
+    const slot = (W - m.l - m.r) / rows.length, bw = Math.max(1.5, slot - (slot > 5 ? 2 : 1));
     const svg = svgIn(fig, W, H).attr("aria-label", "Variants that crossed the care-changing line in each monthly copy");
     const ticks = y.ticks(6);
     svg.append("g").attr("class", "grid").selectAll("line").data(ticks.filter((t) => t !== 0)).join("line")
@@ -127,7 +198,7 @@
     svg.append("g").selectAll("text").data(ticks).join("text").attr("x", m.l - 8).attr("y", y).attr("dy", "0.32em")
       .attr("text-anchor", "end").text((t) => num(Math.abs(t)));
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`)
-      .call(d3.axisBottom(x).ticks(d3.timeYear.every(1)).tickFormat(d3.timeFormat("%Y")).tickSize(4))
+      .call(d3.axisBottom(x).ticks(d3.timeYear.every(W < 900 ? 2 : 1)).tickFormat(d3.timeFormat("%Y")).tickSize(4))
       .call((g) => g.select(".domain").remove());
     const bar = (key, color, up) => svg.append("g").selectAll("path").data(real).join("path")
       .attr("fill", color).attr("d", (r) => {
@@ -169,8 +240,8 @@
         const r = rows[Math.max(0, Math.min(rows.length - 1, bis(rows, x.invert(px)) - 1))];
         cross.attr("x1", x(monthDate(r.month)) + bw / 2 + 1).attr("x2", x(monthDate(r.month)) + bw / 2 + 1).attr("opacity", 1);
         tip.show(evt, el("div", {}, el("b", {}, r.month), r.layout_change ? " (file layout switched, not counted)" : ""),
-          tipRow(css("--toward"), "to the disease-causing side", num(r.variant_to_path)),
-          tipRow(css("--away"), "away from it", num(r.variant_from_path)),
+          tipRow(css("--toward"), "to the disease-causing side", num(r.variant_to_path), ""),
+          tipRow(css("--away"), "away from it", num(r.variant_from_path), ""),
           tipRow(null, "variants in the copy", num(r.n_variants)));
       })
       .on("pointerleave", () => { cross.attr("opacity", 0); tip.hide(); });
@@ -183,7 +254,7 @@
   }
 
   // ---- the newest copy ----------------------------------------------------------------
-  function newest(latest, watch) {
+  function newest(latest) {
     const r = latest.release, p = latest.previous;
     $("stamp").textContent =
       `Newest copy: ${r.month} (stamped ${r.release_date} by NCBI). ${num(r.n_variants)} variants, ` +
@@ -191,15 +262,16 @@
     $("newest-say").textContent =
       `The ${r.month} copy, compared with the ${p.month} copy before it. A lab submission is one lab's own ` +
       `report on one variant; ClinVar combines the submissions into one label per variant.`;
-    const figs = [
-      ["Variants in the archive", r.n_variants, `${r.n_variants - p.n_variants >= 0 ? "+" : ""}${num(r.n_variants - p.n_variants)}`],
+    const grew = r.n_variants - p.n_variants;
+    const across = (n) => [el("b", {}, num(n)), " across the line"];
+    const lines = [
+      ["Variants in the archive", r.n_variants, `${grew >= 0 ? "+" : "−"}${num(Math.abs(grew))} since the ${p.month} copy`],
       ["New lab submissions", r.submissions_new],
       ["Submissions withdrawn", r.submissions_removed],
-      ["Labs that changed their own label", r.submissions_changed, `${num(r.submission_crossings)} across the line`],
-      ["ClinVar labels that changed", r.variant_label_changes],
-      ["ClinVar labels across the line", r.variant_crossings]];
-    $("newest-figures").replaceChildren(...figs.map(([k, v, extra]) =>
-      el("div", {}, el("dt", {}, k), el("dd", {}, num(v), extra ? el("small", {}, " " + extra) : null))));
+      ["Labs that changed their own label", r.submissions_changed, across(r.submission_crossings)],
+      ["ClinVar labels that changed", r.variant_label_changes, across(r.variant_crossings)]];
+    $("newest-figures").replaceChildren(...lines.map(([k, v, extra]) =>
+      el("div", {}, el("dt", {}, k), el("dd", { class: "n" }, num(v)), el("dd", { class: "x" }, extra || null))));
     const lb = latest.lookback;
     $("lookback-say").textContent = lb.crossed_and_were_scored
       ? `Did the watch list see them coming? Of the ${num(lb.crossed_and_were_scored)} variants that crossed, ` +
@@ -208,30 +280,28 @@
         (lb.expected_by_chance_top_10000 < 0.5 ? "usually catch none." : `catch about ${num(Math.round(lb.expected_by_chance_top_10000))}.`)
       : "No variant crossed the line in this copy.";
     table($("crossings"), [
-      { head: "Variant", cell: (c) => [el("b", {}, c.gene || "no gene"), el("span", { class: "sub" }, variantName(c))] },
-      { head: "Label before", cell: (c) => chip(c.prev_category, c.prev_classification) },
-      { head: "Label now", cell: (c) => chip(c.category, c.classification) },
-      { head: "Labs", cell: (c) => [`${num(c.n_labs || 0)}`, split(c)] },
-      { head: "Rank one copy earlier", num: true,
+      { head: "Variant", cls: "v", cell: variantCell },
+      { head: "Label before", cell: (c) => label(c.prev_category, c.prev_classification) },
+      { head: "Label now", cell: (c) => label(c.category, c.classification) },
+      { head: "Labs", cell: labsCell },
+      { head: "Rank one copy earlier", cls: "num was",
         cell: (c) => (c.prev_rank ? num(c.prev_rank) : "not scored") }],
-      latest.crossings, { pick: (c) => openVariant(c.variation_id), empty: "No variant crossed the line in this copy." });
-    void watch;
+      latest.crossings, { page: 12, pick: (c) => openVariant(c.variation_id), empty: "No variant crossed the line in this copy." });
   }
 
   // ---- watch list ---------------------------------------------------------------------
   let apiUp = false;
   const watchColumns = [
     { head: "Rank", num: true, cell: (r) => (r.rank ? num(r.rank) : "") },
-    { head: "Variant", cell: (r) => [el("b", {}, r.gene || "no gene"), el("span", { class: "sub" }, variantName(r))] },
-    { head: "ClinVar label now", cell: (r) => chip(r.category, r.classification) },
-    { head: "Score", num: true, cell: (r) => (r.score == null ? "" : [r.score.toFixed(3),
-        el("div", { class: "meter", style: "margin-left:auto" }, el("i", { style: `width:${Math.round(r.score * 100)}%` }))]) },
-    { head: "Labs", cell: (r) => [`${num(r.n_labs || 0)}`, split(r)] },
-    { head: "What pushes the score up most", cell: (r) => {
+    { head: "Variant", cls: "v", cell: variantCell },
+    { head: "ClinVar label now", cell: (r) => label(r.category, r.classification) },
+    { head: "Score", num: true, cell: (r) => (r.score == null ? "" : r.score.toFixed(3)) },
+    { head: "Labs", cell: labsCell },
+    { head: "What pushes the score up most", cls: "why", cell: (r) => {
         const top = (r.reasons || [])[0];
-        return top ? `${top.plain}: ${+top.value.toFixed(2)}` : "";
+        return top ? [top.plain, el("span", { class: "val" }, +top.value.toFixed(2))] : "";
       } },
-    { head: "Rank one copy earlier", num: true, cell: (r) => (r.prev_rank ? num(r.prev_rank) : "new") }];
+    { head: "Rank one copy earlier", cls: "num was", cell: (r) => (r.prev_rank ? num(r.prev_rank) : "new") }];
 
   function watchlist(watch) {
     $("watch-say").textContent =
@@ -239,7 +309,7 @@
       `the model's estimate that ClinVar's label will be on the other side within 12 months. ` +
       `${num(watch.scored)} variants are scored; the ${num(watch.rows.length)} highest are listed. Select a row to see every lab's history.`;
     const draw = (rows) => table($("watchlist"), watchColumns, rows,
-      { pick: (r) => openVariant(r.variation_id), empty: "No variant matches." });
+      { page: 25, pick: (r) => openVariant(r.variation_id), empty: "No variant matches." });
     draw(watch.rows);
     let timer;
     $("watch-gene").addEventListener("input", (e) => {
@@ -261,14 +331,27 @@
   }
 
   // ---- one variant --------------------------------------------------------------------
-  let RELEASES = [];
-  function openVariant(id) {
-    const done = (d) => { drawVariant(d); $("variant").hidden = false; $("variant").scrollIntoView({ block: "start" }); };
+  let RELEASES = [], SHOWN = null;
+  function openVariant(id, fromAddress) {
+    PICKED = String(id);
+    document.querySelectorAll("tr[data-vid]").forEach((tr) => {
+      if (tr.dataset.vid === PICKED) tr.setAttribute("aria-current", "true"); else tr.removeAttribute("aria-current");
+    });
+    const sec = $("variant");
+    // A variant named in the address is shown at once, after the page has taken its final height.
+    const show = () => sec.scrollIntoView({ block: "start", behavior: fromAddress ? "instant" : "auto" });
+    const done = (d) => {
+      sec.hidden = false;
+      drawVariant(d);
+      if (fromAddress) requestAnimationFrame(() => requestAnimationFrame(show)); else show();
+    };
     fetchJson(`api/variant/${id}`).then(done)
       .catch(() => fetchJson(`data/variants/${id}.json`).then(done)
         .catch(() => {
-          $("variant").hidden = false;
+          SHOWN = null;
+          sec.hidden = false;
           $("variant-title").textContent = `Variation ${id}`;
+          $("variant-id").replaceChildren();
           $("variant-say").textContent = "This variant was not written ahead of time. Start the dashboard with " +
             "bin/run dashboard/serve.py to look up any variant.";
           $("tracks").replaceChildren();
@@ -276,20 +359,26 @@
   }
 
   function drawVariant(d) {
-    $("variant-title").textContent = [d.gene, variantName(d)].filter(Boolean).join("  ");
-    const say = $("variant-say");
-    say.replaceChildren(
-      "ClinVar's label now: ", chip(d.category, d.classification),
+    SHOWN = d;
+    const p = nameParts(d);
+    $("variant-title").replaceChildren(...[d.gene ? `${d.gene} ` : null,
+      el("span", { class: "hgvs" }, p.change), p.protein ? " " : null,
+      p.protein ? el("span", { class: "hgvs p" }, `(${p.protein})`) : null].filter(Boolean));
+    $("variant-id").replaceChildren(...[
+      p.transcript ? el("span", {}, "Transcript ", el("span", { class: "hgvs" }, p.transcript)) : null,
+      el("span", {}, "Variation ID ", el("span", { class: "hgvs" }, d.variation_id)),
+      el("a", { href: `https://www.ncbi.nlm.nih.gov/clinvar/variation/${d.variation_id}/`, target: "_blank", rel: "noopener" },
+         "Open in ClinVar")].filter(Boolean));
+    $("variant-say").replaceChildren(
+      "ClinVar's label now: ", label(d.category, d.classification),
       `. ${num(d.n_scv || 0)} submissions from ${num(d.n_labs || 0)} labs: ${num(d.n_path || 0)} on the disease-causing side, ` +
       `${num(d.n_vus || 0)} uncertain, ${num(d.n_benign || 0)} on the harmless side. `,
-      d.score != null ? `Score ${d.score.toFixed(3)}, rank ${num(d.rank)}. ` : "Not scored (its label is on neither side). ",
-      el("a", { href: `https://www.ncbi.nlm.nih.gov/clinvar/variation/${d.variation_id}/`, target: "_blank", rel: "noopener" },
-         "Open in ClinVar"),
+      d.score != null ? `Score ${d.score.toFixed(3)}, rank ${num(d.rank)}.` : "Not scored (its label is on neither side).",
       d.lookup_ms != null ? ` Looked up in ${d.lookup_ms} ms.` : "");
 
     const reasons = $("variant-reasons");
     reasons.replaceChildren(...(d.reasons || []).map((r) =>
-      el("li", {}, r.plain, " ", el("span", { class: "v" }, `(${+r.value.toFixed(2)})`))));
+      el("li", {}, el("span", {}, r.plain), el("span", { class: "val" }, +r.value.toFixed(2)))));
     if (!(d.reasons || []).length) {
       reasons.append(el("li", { class: "empty" }, d.rank ? "Reasons are kept for the 5,000 highest scores only." : "No score."));
     }
@@ -299,13 +388,18 @@
       el("div", { class: "meta" }, `${e.submitter}, ${e.month}: ${e.prev_classification} to ${e.classification}`),
       e.quote ? el("blockquote", {}, `“${e.quote}”`) : null)));
     if (!(d.evidence || []).length) ev.append(el("li", { class: "empty" }, "No lab of this variant changed side with a written note, or the note has not been read yet."));
+    tracks(d);
+  }
 
-    // Tracks: ClinVar's combined label on top, then one row per lab submission.
+  // ClinVar's combined label on top, then one row per lab submission.
+  function tracks(d) {
     const MAXROWS = 40;
     const labs = d.labs || [];
     const rows = [{ name: "ClinVar combined label", runs: d.combined || [], head: true }]
       .concat(labs.slice(0, MAXROWS).map((l) => ({ name: l.submitter || l.scv, scv: l.scv, runs: l.runs })));
-    const W = 800, gutter = 250, rowH = 20, m = { t: 26, r: 10, b: 6 };
+    const W = widthOf($("tracks"), 560, 900), rowH = 22, m = { t: 26, r: 22, b: 6 };
+    // room for the lab names: as wide as the longest, up to two fifths of the chart
+    const gutter = Math.ceil(Math.max(150, Math.min(W * 0.4, d3.max(rows, (r) => textWidth(r.name)) + 18)));
     const H = m.t + rows.length * rowH + m.b + 6;
     const firstSeq = d3.min(rows, (r) => d3.min(r.runs, (u) => u.start_seq));
     const lastRel = RELEASES[RELEASES.length - 1];
@@ -319,16 +413,16 @@
       .call((p) => { p.append("rect").attr("width", 6).attr("height", 6).attr("fill", css("--c-LB"));
                      p.append("rect").attr("width", 3).attr("height", 6).attr("fill", css("--c-LP")); });
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${m.t - 6})`)
-      .call(d3.axisTop(x).ticks(Math.min(10, d3.timeYear.count(start, end) + 1)).tickFormat(d3.timeFormat("%Y")).tickSize(3))
+      .call(d3.axisTop(x).ticks(Math.max(2, Math.min(d3.timeYear.count(start, end) + 1, Math.floor((W - gutter) / 52))))
+        .tickFormat(d3.timeFormat("%Y")).tickSize(3))
       .call((g) => g.select(".domain").remove());
     const evBy = d3.group(d.evidence || [], (e) => e.scv);
     rows.forEach((row, i) => {
       const cy = m.t + i * rowH + rowH / 2;
       const g = svg.append("g");
       g.append("line").attr("x1", gutter).attr("x2", W - m.r).attr("y1", cy).attr("y2", cy).attr("stroke", css("--rule"));
-      const label = row.name.length > 38 ? row.name.slice(0, 37) + "…" : row.name;
       g.append("text").attr("class", row.head ? "value" : "name").attr("x", gutter - 10).attr("y", cy).attr("dy", "0.32em")
-        .attr("text-anchor", "end").attr("font-weight", row.head ? 700 : 400).text(label)
+        .attr("text-anchor", "end").attr("font-weight", row.head ? 650 : 400).text(fitted(row.name, gutter - 16))
         .append("title").text(row.scv ? `${row.name} (${row.scv})` : row.name);
       row.runs.forEach((u) => {
         const grp = GROUP[u.category] || "none";
@@ -348,7 +442,7 @@
       });
       (evBy.get(row.scv) || []).forEach((e) => {
         g.append("circle").attr("cx", x(monthDate(e.month))).attr("cy", cy).attr("r", 4.5).attr("fill", css("--ink"))
-          .attr("stroke", css("--surface")).attr("stroke-width", 2)
+          .attr("stroke", css("--paper")).attr("stroke-width", 2)
           .on("pointermove", (evt) => tip.show(evt, el("div", {}, el("b", {}, REASON_NAMES[e.reason] || e.reason)),
             el("div", { class: "t" }, `${e.month}: ${e.prev_classification} to ${e.classification}`),
             e.quote ? el("div", {}, `“${e.quote}”`) : null))
@@ -359,7 +453,7 @@
       { color: "var(--c-P)", label: "Pathogenic" }, { color: "var(--c-LP)", label: "Likely pathogenic" },
       { color: "var(--c-VUS)", label: "Uncertain (thin bar)", cls: "thin" },
       { color: "var(--c-LB)", label: "Likely benign" }, { color: "var(--c-B)", label: "Benign" },
-      { color: CHIP_BG.conf, label: "Labs conflict" },
+      { color: CONFLICT_KEY, label: "Labs conflict" },
       { color: "var(--ink)", label: "a lab changed side and wrote why", cls: "dot" }]);
     $("tracks-note").textContent = labs.length > MAXROWS
       ? `Showing the first ${MAXROWS} of ${num(labs.length)} lab submissions.`
@@ -367,8 +461,8 @@
   }
 
   // ---- where labs disagree --------------------------------------------------------------
-  function lineChart(fig, rows, series, opts = {}) {
-    const W = 560, H = 280, m = { l: 48, r: opts.right || 120, t: 12, b: 28 };
+  function lineChart(fig, rows, series) {
+    const W = widthOf(fig, 340, 640), H = 280, m = { l: 44, r: 64, t: 12, b: 28 };
     const x = d3.scaleTime().domain(d3.extent(rows, (r) => monthDate(r.month))).range([m.l, W - m.r]);
     const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => d3.max(series, (s) => r[s.key])) || 1]).nice(5).range([H - m.b, m.t]);
     const svg = svgIn(fig, W, H);
@@ -377,14 +471,14 @@
     svg.append("g").selectAll("text").data(y.ticks(5)).join("text").attr("x", m.l - 8).attr("y", y).attr("dy", "0.32em")
       .attr("text-anchor", "end").text((t) => (y.domain()[1] >= 10000 ? d3.format("~s")(t).toUpperCase() : num(t)));
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`)
-      .call(d3.axisBottom(x).ticks(6).tickFormat(d3.timeFormat("%Y")).tickSize(4)).call((g) => g.select(".domain").remove());
+      .call(d3.axisBottom(x).ticks(W < 460 ? 4 : 6).tickFormat(d3.timeFormat("%Y")).tickSize(4)).call((g) => g.select(".domain").remove());
     series.forEach((s) => {
       svg.append("path").datum(rows).attr("fill", "none").attr("stroke", s.color).attr("stroke-width", 2)
         .attr("stroke-linejoin", "round").attr("stroke-linecap", "round")
         .attr("d", d3.line().x((r) => x(monthDate(r.month))).y((r) => y(r[s.key])));
       const lastRow = rows[rows.length - 1];
       svg.append("circle").attr("cx", x(monthDate(lastRow.month))).attr("cy", y(lastRow[s.key])).attr("r", 4)
-        .attr("fill", s.color).attr("stroke", css("--surface")).attr("stroke-width", 2);
+        .attr("fill", s.color).attr("stroke", css("--paper")).attr("stroke-width", 2);
       svg.append("text").attr("class", "value").attr("x", x(monthDate(lastRow.month)) + 9).attr("y", y(lastRow[s.key]))
         .attr("dy", "0.32em").text(num(lastRow[s.key]));
     });
@@ -403,26 +497,30 @@
       series.map((s) => ({ head: s.label, num: true, cell: (r) => num(r[s.key]) }))), rows.slice().reverse());
   }
 
+  // Ranked horizontal bars, one or two series per row. Names sit left of the bars, or on their own
+  // line above them when they are long (opts.above) or the chart is narrow.
   function barsH(fig, rows, opts) {
-    // Ranked horizontal bars, one or two series per row.
-    const series = opts.series, rowH = series.length > 1 ? 40 : 24, W = opts.width || 560;
-    const m = { l: opts.left || 170, r: 56, t: 6, b: 8 };
+    const series = opts.series, W = widthOf(fig, 280, opts.max || 720);
+    const above = opts.above || ((opts.left || 170) > 120 && W < 520);
+    const bh = 11, gap = 2, block = series.length * bh + (series.length - 1) * gap;
+    const rowH = above ? block + 30 : Math.max(24, block + 16);
+    const m = { l: above ? 1 : (opts.left || 170), r: 60, t: 4, b: 6 };
     const H = m.t + rows.length * rowH + m.b;
     const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => d3.max(series, (s) => s.value(r))) || 1]).range([m.l, W - m.r]);
     const svg = svgIn(fig, W, H);
-    svg.append("line").attr("x1", m.l).attr("x2", m.l).attr("y1", m.t).attr("y2", H - m.b).attr("stroke", css("--axis"));
-    const bh = series.length > 1 ? 11 : 12;
+    if (!above) svg.append("line").attr("x1", m.l).attr("x2", m.l).attr("y1", m.t).attr("y2", H - m.b).attr("stroke", css("--axis"));
     rows.forEach((r, i) => {
       const y0 = m.t + i * rowH, g = svg.append("g");
-      g.append("text").attr("class", "name").attr("x", m.l - 10).attr("y", y0 + rowH / 2).attr("dy", "0.32em")
-        .attr("text-anchor", "end").text(opts.name(r));
+      const top = above ? y0 + 20 : y0 + (rowH - block) / 2;
+      g.append("text").attr("class", "name").attr("x", above ? 0 : m.l - 10).attr("y", above ? y0 + 12 : y0 + rowH / 2)
+        .attr("dy", above ? 0 : "0.32em").attr("text-anchor", above ? "start" : "end").text(fitted(opts.name(r), above ? W - 4 : m.l - 14));
       series.forEach((s, k) => {
-        const v = s.value(r), top = y0 + (rowH - series.length * (bh + 2) + 2) / 2 + k * (bh + 2);
-        const w = Math.max(0, x(v) - m.l), rad = Math.min(4, w);
+        const v = s.value(r), yb = top + k * (bh + gap);
+        const w = Math.max(0, x(v) - m.l), rad = Math.min(3, w / 2);
         const color = typeof s.color === "function" ? s.color(r) : s.color;
         g.append("path").attr("fill", color)
-          .attr("d", `M${m.l},${top}h${w - rad}q${rad},0 ${rad},${rad}v${bh - 2 * rad}q0,${rad} ${-rad},${rad}h${-(w - rad)}Z`);
-        g.append("text").attr("class", "value").attr("x", x(v) + 6).attr("y", top + bh / 2).attr("dy", "0.32em")
+          .attr("d", `M${m.l},${yb}h${w - rad}q${rad},0 ${rad},${rad}v${bh - 2 * rad}q0,${rad} ${-rad},${rad}h${-(w - rad)}Z`);
+        g.append("text").attr("class", "value").attr("x", x(v) + 6).attr("y", yb + bh / 2).attr("dy", "0.32em")
           .text(opts.format ? opts.format(v) : num(v));
       });
       g.append("rect").attr("x", 0).attr("y", y0).attr("width", W).attr("height", rowH).attr("fill", "transparent")
@@ -434,47 +532,30 @@
     });
   }
 
-  function disagreement(d) {
-    const n = d.now;
-    $("disagree-say").textContent =
-      `In the newest copy, ${num(n.with_two_or_more_labs)} variants are reported by two or more labs. For ` +
-      `${num(n.both_sides)} of them, at least one lab says disease-causing or likely so while another says ` +
-      `uncertain or harmless; for ${num(n.path_vs_benign)}, one lab says disease-causing and another says harmless.`;
-    lineChart($("disagree-time"), d.over_time, [
-      { key: "both_sides", label: "a lab on each side of the line", color: css("--ink") },
-      { key: "path_vs_benign", label: "disease-causing against harmless", color: css("--quiet") }]);
-    const genes = d.genes.slice(0, 14);
-    barsH($("disagree-genes"), genes, {
-      left: 90, name: (g) => g.gene,
-      series: [{ label: "variants with a lab on each side", value: (g) => g.both_sides, color: css("--ink") }],
-      extra: (g) => el("div", { class: "t" }, `${num(g.variants)} variants of this gene in ClinVar`) });
-    numbers($("disagree-genes"), [
-      { head: "Gene", cell: (g) => g.gene },
-      { head: "A lab on each side", num: true, cell: (g) => num(g.both_sides) },
-      { head: "Disease-causing against harmless", num: true, cell: (g) => num(g.path_vs_benign) },
-      { head: "Variants of the gene", num: true, cell: (g) => num(g.variants) }], d.genes);
-
-    // lab pairs
+  function labPairs(d) {
     const fig = $("lab-pairs"), labs = d.labs, idx = new Map(labs.map((l, i) => [l.submitter_id, i]));
-    const cell = 40, gutter = 330, W = gutter + labs.length * cell + 10, H = 26 + labs.length * cell + 6;
+    const room = widthOf(fig, 560, 860), gutter = room < 760 ? 210 : 320;
+    const cell = Math.max(26, Math.min(40, Math.floor((room - gutter - 10) / labs.length)));
+    const W = gutter + labs.length * cell + 10, H = 26 + labs.length * cell + 6;
     const share = (p) => (p.shared ? p.opposite / p.shared : 0);
     const pairs = d.pairs.filter((p) => p.shared >= 50);
     const max = d3.max(pairs, share) || 0.01;
     const ramp = d3.scaleLinear().domain([0, max]).range(["#eceef2", css("--ink")]).interpolate(d3.interpolateRgb);
-    const svg = svgIn(fig, W, H);
+    const svg = svgIn(fig, W, H + 22);
     labs.forEach((l, i) => {
-      const name = l.submitter.length > 44 ? l.submitter.slice(0, 43) + "…" : l.submitter;
-      svg.append("text").attr("class", "name").attr("x", gutter - 12).attr("y", 26 + i * cell + cell / 2).attr("dy", "0.32em")
-        .attr("text-anchor", "end").text(`${name}  ${i + 1}`).append("title").text(l.submitter);
+      svg.append("text").attr("class", "name").attr("x", gutter - 30).attr("y", 26 + i * cell + cell / 2).attr("dy", "0.32em")
+        .attr("text-anchor", "end").text(fitted(l.submitter, gutter - 36)).append("title").text(l.submitter);
+      svg.append("text").attr("x", gutter - 10).attr("y", 26 + i * cell + cell / 2).attr("dy", "0.32em")
+        .attr("text-anchor", "end").text(i + 1);
       svg.append("text").attr("x", gutter + i * cell + cell / 2).attr("y", 14).attr("text-anchor", "middle").text(i + 1);
     });
     pairs.forEach((p) => {
       const a = idx.get(p.lab_a), b = idx.get(p.lab_b);
       [[a, b], [b, a]].forEach(([r, c]) => {
         const s = share(p), g = svg.append("g").attr("transform", `translate(${gutter + c * cell},${26 + r * cell})`);
-        g.append("rect").attr("x", 1).attr("y", 1).attr("width", cell - 2).attr("height", cell - 2).attr("rx", 3).attr("fill", ramp(s));
+        g.append("rect").attr("x", 1).attr("y", 1).attr("width", cell - 2).attr("height", cell - 2).attr("rx", 2).attr("fill", ramp(s));
         g.append("text").attr("x", cell / 2).attr("y", cell / 2).attr("dy", "0.32em").attr("text-anchor", "middle")
-          .attr("style", `fill:${s > max * 0.5 ? "#fff" : css("--ink")}`).text(d3.format(".1f")(s * 100));
+          .attr("style", `fill:${s > max * 0.5 ? "#fff" : css("--ink")};font-size:${cell < 34 ? 11 : 12}px`).text(d3.format(".1f")(s * 100));
         g.append("rect").attr("width", cell).attr("height", cell).attr("fill", "transparent")
           .on("pointermove", (evt) => tip.show(evt,
             el("div", {}, el("b", {}, pct1(s)), " on opposite sides"),
@@ -483,9 +564,8 @@
           .on("pointerleave", () => tip.hide());
       });
     });
-    svg.append("text").attr("x", gutter).attr("y", H - 0).attr("dy", "1.1em")
+    svg.append("text").attr("x", gutter).attr("y", H + 14)
       .text("Numbers are percent. Pairs with fewer than 50 shared variants are left blank.");
-    svg.attr("viewBox", `0 0 ${W} ${H + 20}`);
     numbers(fig, [
       { head: "Lab", cell: (p) => labs[idx.get(p.lab_a)].submitter },
       { head: "Other lab", cell: (p) => labs[idx.get(p.lab_b)].submitter },
@@ -493,6 +573,27 @@
       { head: "On opposite sides", num: true, cell: (p) => num(p.opposite) },
       { head: "Share", num: true, cell: (p) => pct1(share(p)) }],
       pairs.slice().sort((a, b) => share(b) - share(a)));
+  }
+
+  function disagreement(d) {
+    const n = d.now;
+    $("disagree-say").textContent =
+      `In the newest copy, ${num(n.with_two_or_more_labs)} variants are reported by two or more labs. For ` +
+      `${num(n.both_sides)} of them, at least one lab says disease-causing or likely so while another says ` +
+      `uncertain or harmless; for ${num(n.path_vs_benign)}, one lab says disease-causing and another says harmless.`;
+    chart(() => lineChart($("disagree-time"), d.over_time, [
+      { key: "both_sides", label: "a lab on each side of the line", color: css("--ink") },
+      { key: "path_vs_benign", label: "disease-causing against harmless", color: css("--quiet") }]));
+    chart(() => barsH($("disagree-genes"), d.genes.slice(0, 14), {
+      left: 64, name: (g) => g.gene,
+      series: [{ label: "variants with a lab on each side", value: (g) => g.both_sides, color: css("--ink") }],
+      extra: (g) => el("div", { class: "t" }, `${num(g.variants)} variants of this gene in ClinVar`) }));
+    numbers($("disagree-genes"), [
+      { head: "Gene", cell: (g) => g.gene },
+      { head: "A lab on each side", num: true, cell: (g) => num(g.both_sides) },
+      { head: "Disease-causing against harmless", num: true, cell: (g) => num(g.path_vs_benign) },
+      { head: "Variants of the gene", num: true, cell: (g) => num(g.variants) }], d.genes);
+    chart(() => labPairs(d));
   }
 
   // ---- why labs change a label -----------------------------------------------------------
@@ -515,9 +616,9 @@
     const toward = ev.by_direction["toward disease-causing"] || {}, away = ev.by_direction["away from disease-causing"] || {};
     const rows = Object.keys(REASON_NAMES).map((k) => ({ key: k, name: REASON_NAMES[k], toward: toward[k] || 0, away: away[k] || 0 }))
       .sort((a, b) => (b.toward + b.away) - (a.toward + a.away));
-    barsH(fig, rows, { width: 760, left: 230, name: (r) => r.name, series: [
+    chart(() => barsH(fig, rows, { max: 760, left: 216, name: (r) => r.name, series: [
       { label: "moves to the disease-causing side", value: (r) => r.toward, color: css("--toward") },
-      { label: "moves away from it", value: (r) => r.away, color: css("--away") }] });
+      { label: "moves away from it", value: (r) => r.away, color: css("--away") }] }));
     legend(fig.querySelector(".legend"), [
       { color: css("--toward"), label: "moves to the disease-causing side" },
       { color: css("--away"), label: "moves away from it" }]);
@@ -529,7 +630,7 @@
     sel.replaceChildren(el("option", { value: "" }, "every reason"),
       ...rows.filter((r) => r.key !== "not_stated").map((r) => el("option", { value: r.key }, r.name.toLowerCase())));
     const draw = () => table($("evidence-examples"), [
-      { head: "Variant", cell: (e) => [el("b", {}, e.gene || "no gene"), el("span", { class: "sub" }, variantName(e))] },
+      { head: "Variant", cls: "v", cell: variantCell },
       { head: "Lab", cell: (e) => e.submitter },
       { head: "Copy", cell: (e) => e.month },
       { head: "Lab's label before", cell: (e) => e.prev_classification },
@@ -537,7 +638,7 @@
       { head: "Reason (model)", cell: (e) => REASON_NAMES[e.reason] },
       { head: "Words from the lab's note", cell: (e) => (e.quote ? `“${e.quote}”` : "") }],
       (ev.examples || []).filter((e) => !sel.value || e.reason === sel.value).slice(0, 120),
-      { pick: (e) => openVariant(e.variation_id) });
+      { page: 8, pick: (e) => openVariant(e.variation_id) });
     sel.addEventListener("change", draw);
     draw();
   }
@@ -564,11 +665,11 @@
       `AUROC is the chance that a variant that crossed gets a higher score than one that did not (0.5 = guessing).` +
       spread(rep.models.xgb_all);
     const rows = order.map((k) => ({ key: k, ...rep.models[k] }));
-    barsH($("model-hits"), rows, { left: 300, name: (r) => r.name + (r.engine.startsWith("Spark") ? " (Spark)" : ""),
+    chart(() => barsH($("model-hits"), rows, { above: true, name: (r) => r.name + (r.engine.startsWith("Spark") ? " (Spark)" : ""),
       series: [{ label: "crossed within 12 months", value: (r) => r.test.hits_top_10000,
-                 color: (r) => (r.key === "xgb_all" ? css("--ink") : css("--quiet")) }] });
+                 color: (r) => (r.key === "xgb_all" ? css("--ink") : css("--quiet")) }] }));
     table($("model-table"), [
-      { head: "Model", cell: (r) => r.name },
+      { head: "Model", cls: "wide", cell: (r) => r.name },
       { head: "Engine", cell: (r) => r.engine },
       { head: "Features", num: true, cell: (r) => r.features },
       { head: "AUROC", num: true, cell: (r) => r.test.auroc.toFixed(3) },
@@ -581,8 +682,8 @@
       { head: "Training time", num: true, cell: (r) => `${r.fit_seconds} s` }], rows);
     const imp = rep.feature_importance.slice(0, 12);
     const isLab = (f) => f.group === "lab submissions";
-    barsH($("model-importance"), imp, { left: 330, name: (f) => f.plain, format: pct1,
-      series: [{ label: "share of gain", value: (f) => f.share_of_gain, color: (f) => (isLab(f) ? css("--ink") : css("--quiet")) }] });
+    chart(() => barsH($("model-importance"), imp, { above: true, name: (f) => f.plain, format: pct1,
+      series: [{ label: "share of gain", value: (f) => f.share_of_gain, color: (f) => (isLab(f) ? css("--ink") : css("--quiet")) }] }));
     legend($("model-importance").querySelector(".legend"), [
       { color: css("--ink"), label: `from each lab's own submissions, new in this project (${pct0(rep.gain_share_lab_submissions)} of the gain)` },
       { color: css("--quiet"), label: "from ClinVar's combined label and its history" }]);
@@ -591,25 +692,62 @@
   }
 
   // ---- pipeline ---------------------------------------------------------------------------
+  const STEP_NAMES = { check_ncbi: "Ask NCBI for a new copy", download: "Download the file", parse: "Parse the XML",
+    history: "Add the copy to the history", events: "Find what changed", features: "Build the features",
+    score: "Score every variant", evidence_candidates: "Find lab moves with a note",
+    evidence_tag: "Read the new notes", serving: "Rebuild the look-up tables", export: "Write the dashboard files",
+    report: "Report" };
+  let RUNS = [];
+
+  function runSteps() {
+    const run = RUNS.find((r) => r.release && (r.steps || []).length) || RUNS.find((r) => (r.steps || []).length > 2);
+    const fig = $("run-steps");
+    fig.hidden = !run;
+    if (!run) return;
+    $("run-steps-title").textContent = run.release
+      ? `Steps of the run that loaded the ${run.release.split(" ")[0]} copy (${run.minutes} minutes in all)`
+      : `Steps of the run started ${run.start}`;
+    const steps = run.steps, W = widthOf(fig, 480, 860), rowH = 24, m = { l: W < 620 ? 176 : 216, r: 70, t: 22, b: 6 };
+    const H = m.t + steps.length * rowH + m.b;
+    const x = d3.scaleLinear().domain([0, d3.max(steps, (s) => s.start_min + s.minutes) || 1]).nice().range([m.l, W - m.r]);
+    const svg = svgIn(fig, W, H).attr("aria-label", "Steps of one run of the schedule, by minute");
+    svg.append("g").attr("class", "grid").selectAll("line").data(x.ticks(6)).join("line")
+      .attr("x1", x).attr("x2", x).attr("y1", m.t - 4).attr("y2", H - m.b);
+    svg.append("g").selectAll("text").data(x.ticks(6)).join("text").attr("x", x).attr("y", 10)
+      .attr("text-anchor", "middle").text((t) => `${t} min`);
+    steps.forEach((s, i) => {
+      const cy = m.t + i * rowH + rowH / 2, w = Math.max(2, x(s.start_min + s.minutes) - x(s.start_min));
+      svg.append("text").attr("class", "name").attr("x", m.l - 10).attr("y", cy).attr("dy", "0.32em")
+        .attr("text-anchor", "end").text(STEP_NAMES[s.step] || s.step);
+      svg.append("rect").attr("x", x(s.start_min)).attr("y", cy - 5.5).attr("width", w).attr("height", 11).attr("rx", Math.min(3, w / 2))
+        .attr("fill", s.state === "failed" ? css("--toward") : s.state === "running" ? css("--quiet") : css("--ink"));
+      svg.append("text").attr("class", "value").attr("x", x(s.start_min) + w + 6).attr("y", cy).attr("dy", "0.32em")
+        .text(s.minutes >= 1 ? `${s.minutes.toFixed(1)} min` : `${Math.round(s.minutes * 60)} s`);
+    });
+    numbers(fig, [{ head: "Step", cell: (s) => STEP_NAMES[s.step] || s.step },
+      { head: "Started at minute", num: true, cell: (s) => s.start_min.toFixed(1) },
+      { head: "Minutes", num: true, cell: (s) => s.minutes.toFixed(1) }, { head: "Result", cell: (s) => s.state }], steps);
+  }
+
   function pipeline(p, releases, rep, ev) {
     const pr = p.parse, c = p.checks || {};
     $("pipeline-say").textContent =
       `Everything on this page comes from ${num(pr.files)} release files (${pr.compressed_gb} GB compressed XML), ` +
       `processed on one 18-core laptop with Spark in local mode. Page data written ${p.generated}.`;
     const steps = [
-      ["Parse.", `One Spark task per release file streams the XML and writes Parquet: ${num(pr.submission_rows)} ` +
+      ["Parse", `One Spark task per release file streams the XML and writes Parquet: ${num(pr.submission_rows)} ` +
         `lab-submission rows and ${num(pr.variant_rows)} variant records, in ${pr.core_hours} core-hours.`],
-      ["Compare.", `Spark SQL window functions line up every variant and every submission with the copy before: ` +
+      ["Compare", `Spark SQL window functions line up every variant and every submission with the copy before: ` +
         `${num(d3.sum(releases, (r) => r.submissions_new))} new submissions, ` +
         `${num(d3.sum(releases, (r) => r.submissions_changed))} label changes by labs, ` +
         `${num(d3.sum(releases, (r) => r.submissions_removed))} withdrawals.`],
-      ["Predict.", rep.models ? `Gradient-boosted trees (${rep.models.xgb_all.fits_averaged ? `the average of ${rep.models.xgb_all.fits_averaged} fits, ` : ""}` +
+      ["Predict", rep.models ? `Gradient-boosted trees (${rep.models.xgb_all.fits_averaged ? `the average of ${rep.models.xgb_all.fits_averaged} fits, ` : ""}` +
         `${rep.final_model.trees} trees, ${rep.models.xgb_all.features} features) ` +
         `score every variant on a side; trained on ${num(rep.final_model.train_rows)} rows.` : "Not trained yet."],
-      ["Read the notes.", ev.tagged ? `${ev.model} named the evidence behind ${num(ev.tagged)} lab moves.` : "Not run yet."],
-      ["Serve.", "Histories are compressed into runs and sorted by variant, so any variant is looked up in milliseconds."],
-      ["Repeat.", "An Airflow schedule asks NCBI every morning for a new copy and reruns the steps for it."]];
-    $("pipeline-steps").replaceChildren(...steps.map(([b, t]) => el("li", {}, el("b", {}, b), " ", t)));
+      ["Read the notes", ev.tagged ? `${ev.model} named the evidence behind ${num(ev.tagged)} lab moves.` : "Not run yet."],
+      ["Serve", "Histories are compressed into runs and sorted by variant, so any variant is looked up in milliseconds."],
+      ["Repeat", "An Airflow schedule asks NCBI every morning for a new copy and reruns the steps for it."]];
+    $("pipeline-steps").replaceChildren(...steps.map(([b, t]) => el("li", {}, el("b", {}, b), el("span", {}, t))));
     const rows = [];
     const same = (a, b) => el("span", { class: a === b ? "ok" : "no" }, a === b ? "same" : "differs");
     if (c.A_monthly_counts) {
@@ -627,47 +765,27 @@
     table($("checks"), [{ head: "Check", cell: (r) => r[0] }, { head: "Published study", num: true, cell: (r) => r[1] },
       { head: "This pipeline", num: true, cell: (r) => r[2] }, { head: "", cell: (r) => r[3] }], rows,
       { empty: "The checks have not been run yet." });
-    const drawRuns = (runs) => table($("runs"), [{ head: "Started", cell: (r) => r.start },
+    const drawRuns = () => table($("runs"), [{ head: "Started", cell: (r) => r.start },
       { head: "How", cell: (r) => r.kind }, { head: "Result", cell: (r) => r.state },
       { head: "Copy loaded", cell: (r) => r.release }, { head: "Minutes", num: true, cell: (r) => r.minutes },
-      { head: "Longest steps", cell: (r) => r.longest }], runs,
-      { empty: "No run of the schedule yet." });
-    const STEP_NAMES = { check_ncbi: "Ask NCBI for a new copy", download: "Download the file", parse: "Parse the XML",
-      history: "Add the copy to the history", events: "Find what changed", features: "Build the features",
-      score: "Score every variant", evidence_candidates: "Find lab moves with a note",
-      evidence_tag: "Read the new notes", serving: "Rebuild the look-up tables", export: "Write the dashboard files",
-      report: "Report" };
-    const drawSteps = (runs) => {
-      const run = runs.find((r) => r.release && (r.steps || []).length) || runs.find((r) => (r.steps || []).length > 2);
-      const fig = $("run-steps");
-      if (!run) { fig.hidden = true; return; }
-      fig.hidden = false;
-      $("run-steps-title").textContent = run.release
-        ? `Steps of the run that loaded the ${run.release.split(" ")[0]} copy (${run.minutes} minutes in all)`
-        : `Steps of the run started ${run.start}`;
-      const steps = run.steps, W = 860, rowH = 24, m = { l: 220, r: 70, t: 22, b: 6 };
-      const H = m.t + steps.length * rowH + m.b;
-      const x = d3.scaleLinear().domain([0, d3.max(steps, (s) => s.start_min + s.minutes) || 1]).nice().range([m.l, W - m.r]);
-      const svg = svgIn(fig, W, H).attr("aria-label", "Steps of one run of the schedule, by minute");
-      svg.append("g").attr("class", "grid").selectAll("line").data(x.ticks(6)).join("line")
-        .attr("x1", x).attr("x2", x).attr("y1", m.t - 4).attr("y2", H - m.b);
-      svg.append("g").selectAll("text").data(x.ticks(6)).join("text").attr("x", x).attr("y", 10)
-        .attr("text-anchor", "middle").text((t) => `${t} min`);
-      steps.forEach((s, i) => {
-        const cy = m.t + i * rowH + rowH / 2, w = Math.max(2, x(s.start_min + s.minutes) - x(s.start_min));
-        svg.append("text").attr("class", "name").attr("x", m.l - 10).attr("y", cy).attr("dy", "0.32em")
-          .attr("text-anchor", "end").text(STEP_NAMES[s.step] || s.step);
-        svg.append("rect").attr("x", x(s.start_min)).attr("y", cy - 6).attr("width", w).attr("height", 12).attr("rx", 3)
-          .attr("fill", s.state === "failed" ? css("--toward") : s.state === "running" ? css("--quiet") : css("--ink"));
-        svg.append("text").attr("class", "value").attr("x", x(s.start_min) + w + 6).attr("y", cy).attr("dy", "0.32em")
-          .text(s.minutes >= 1 ? `${s.minutes.toFixed(1)} min` : `${Math.round(s.minutes * 60)} s`);
+      { head: "Longest steps", cell: (r) => r.longest }], RUNS,
+      { page: 8, empty: "No run of the schedule yet." });
+    RUNS = p.airflow_runs || [];
+    drawRuns();
+    chart(runSteps);
+    fetchJson("api/runs").then((res) => { RUNS = res.runs; drawRuns(); runSteps(); }).catch(() => {});
+  }
+
+  // ---- the bar at the top: mark the section in view -----------------------------------------
+  function followScroll() {
+    const links = new Map([...document.querySelectorAll(".mast nav a")].map((a) => [a.getAttribute("href").slice(1), a]));
+    const seen = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        links.forEach((a, id) => { if (id === e.target.id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
       });
-      numbers(fig, [{ head: "Step", cell: (s) => STEP_NAMES[s.step] || s.step },
-        { head: "Started at minute", num: true, cell: (s) => s.start_min.toFixed(1) },
-        { head: "Minutes", num: true, cell: (s) => s.minutes.toFixed(1) }, { head: "Result", cell: (s) => s.state }], steps);
-    };
-    drawRuns(p.airflow_runs || []); drawSteps(p.airflow_runs || []);
-    fetchJson("api/runs").then((res) => { drawRuns(res.runs); drawSteps(res.runs); }).catch(() => {});
+    }, { rootMargin: "-30% 0px -65% 0px" });
+    links.forEach((a, id) => { if ($(id)) seen.observe($(id)); });
   }
 
   // ---- start --------------------------------------------------------------------------------
@@ -675,13 +793,14 @@
   Promise.all(files.map((f) => fetchJson(`data/${f}.json`))).then(([releases, latest, watch, dis, ev, rep, pipe]) => {
     RELEASES = releases;
     REASON_NAMES = ev.reasons || {};
-    careLine(releases);
-    newest(latest, watch);
+    chart(() => careLine(releases));
+    newest(latest);
     watchlist(watch);
     disagreement(dis);
     evidence(ev);
     model(rep);
     pipeline(pipe, releases, rep, ev);
+    followScroll();
     const query = new URLSearchParams(location.search);
     const want = query.get("v");
     // ?only=<section> shows one section alone, for a screenshot or a link: top, newest, watch,
@@ -698,7 +817,15 @@
       $("watch-gene").value = query.get("gene");
       $("watch-gene").dispatchEvent(new Event("input"));
     }
-    if (want) openVariant(want);
+    if (want) { history.scrollRestoration = "manual"; openVariant(want, true); }
+
+    let width = innerWidth, timer;
+    addEventListener("resize", () => {
+      if (innerWidth === width) return;
+      width = innerWidth;
+      clearTimeout(timer);
+      timer = setTimeout(() => { CHARTS.forEach((draw) => draw()); if (SHOWN) tracks(SHOWN); }, 160);
+    });
   }).catch((err) => {
     document.querySelector("main").prepend(el("p", { class: "say" },
       `The page data could not be read (${err.message}). Run jobs/15_export.py, then open this page through dashboard/serve.py.`));

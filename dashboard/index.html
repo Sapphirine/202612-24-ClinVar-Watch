@@ -7,8 +7,12 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="bar">
-  <a class="brand" href="#top">ClinVar Watch</a>
+<a class="skip" href="#top">Skip to the page</a>
+<header class="mast">
+  <a class="brand" href="#top">
+    <span class="scale mark" aria-hidden="true"><i class="on P"></i><i class="on LP"></i><b></b><i class="on VUS"></i><i class="on LB"></i><i class="on B"></i></span>
+    ClinVar Watch
+  </a>
   <nav aria-label="Sections">
     <a href="#newest">Newest copy</a>
     <a href="#watch">Watch list</a>
@@ -19,21 +23,40 @@
   </nav>
   <form class="find" id="find" role="search">
     <label for="find-q" class="sr">Find a variant</label>
-    <input id="find-q" type="search" placeholder="Gene, Variation ID or name" autocomplete="off">
+    <input id="find-q" type="search" placeholder="Gene, Variation ID or name" autocomplete="off" spellcheck="false">
     <button type="submit">Find</button>
   </form>
 </header>
 
 <main id="top">
   <section class="intro">
-    <h1>Which variant labels are about to change in a way that changes care?</h1>
-    <p class="lede">ClinVar is the public archive where clinical labs record what they think a genetic
-      variant means: disease-causing, harmless, or uncertain. Labels change as evidence grows. This page
-      follows every label in every copy of the archive since 2012 and ranks the variants most likely to
-      cross <strong>the care-changing line</strong> in the next 12 months: the line between
-      &ldquo;disease-causing or likely so&rdquo; and everything else, where a new label can change what
-      a patient is told.</p>
-    <p class="stamp" id="stamp"></p>
+    <div class="intro-text">
+      <h1>Which variant labels are about to change in a way that changes care?</h1>
+      <p class="lede">ClinVar is the public archive where clinical labs record what they think a genetic
+        variant means: disease-causing, harmless, or uncertain. Labels change as evidence grows. This page
+        follows every label in every copy of the archive since 2012 and ranks the variants most likely to
+        cross <strong>the care-changing line</strong> in the next 12 months: the line between
+        &ldquo;disease-causing or likely so&rdquo; and everything else, where a new label can change what
+        a patient is told.</p>
+      <p class="stamp" id="stamp"></p>
+    </div>
+
+    <figure class="key">
+      <figcaption>The five labels, and the line</figcaption>
+      <div class="key-grid">
+        <span class="key-line">the care-changing line</span>
+        <ol class="key-scale">
+          <li class="P"><i></i>Pathogenic</li>
+          <li class="LP"><i></i>Likely pathogenic</li>
+          <li class="VUS"><i></i>Uncertain significance</li>
+          <li class="LB"><i></i>Likely benign</li>
+          <li class="B"><i></i>Benign</li>
+        </ol>
+        <span class="side a">disease-causing or likely so</span>
+        <span class="side b">everything else</span>
+      </div>
+    </figure>
+
     <figure class="chart" id="care-line">
       <figcaption>
         <h2 class="chart-title">Variants whose ClinVar label crossed the care-changing line, by monthly copy</h2>
@@ -45,28 +68,39 @@
     </figure>
   </section>
 
-  <section id="newest">
-    <h2>The newest copy</h2>
-    <p class="say" id="newest-say"></p>
-    <dl class="figures" id="newest-figures"></dl>
-    <h3>Variants that crossed the line in this copy</h3>
-    <p class="say" id="lookback-say"></p>
-    <div class="table-wrap tall"><table id="crossings"></table></div>
+  <section id="newest" class="sec">
+    <div class="sec-note">
+      <h2>The newest copy</h2>
+      <p class="say" id="newest-say"></p>
+    </div>
+    <div class="sec-body">
+      <dl class="ledger" id="newest-figures"></dl>
+      <h3>Variants that crossed the line in this copy</h3>
+      <p class="say" id="lookback-say"></p>
+      <div class="table-wrap"><table id="crossings"></table></div>
+    </div>
   </section>
 
-  <section id="watch">
-    <h2>Watch list</h2>
-    <p class="say" id="watch-say"></p>
-    <div class="filters">
-      <label for="watch-gene">Gene</label>
-      <input id="watch-gene" type="search" placeholder="for example BRCA2" autocomplete="off">
-      <span class="hint" id="watch-hint"></span>
+  <section id="watch" class="sec">
+    <div class="sec-note">
+      <h2>Watch list</h2>
+      <p class="say" id="watch-say"></p>
     </div>
-    <div class="table-wrap tall"><table id="watchlist"></table></div>
+    <div class="sec-body">
+      <div class="filters">
+        <label for="watch-gene">Gene</label>
+        <input id="watch-gene" type="search" placeholder="for example BRCA2" autocomplete="off" spellcheck="false">
+        <span class="hint" id="watch-hint" role="status"></span>
+      </div>
+      <div class="table-wrap"><table id="watchlist"></table></div>
+    </div>
   </section>
 
   <section id="variant" hidden>
-    <h2 id="variant-title">Variant</h2>
+    <header class="record">
+      <h2 id="variant-title">Variant</h2>
+      <p class="record-id" id="variant-id"></p>
+    </header>
     <p class="say" id="variant-say"></p>
     <div class="variant-grid">
       <div>
@@ -83,84 +117,100 @@
     </div>
   </section>
 
-  <section id="disagree">
-    <h2>Where labs disagree</h2>
-    <p class="say" id="disagree-say"></p>
-    <div class="two">
-      <figure class="chart" id="disagree-time">
-        <figcaption><h3 class="chart-title">Variants with labs on both sides of the line</h3></figcaption>
+  <section id="disagree" class="sec">
+    <div class="sec-note">
+      <h2>Where labs disagree</h2>
+      <p class="say" id="disagree-say"></p>
+    </div>
+    <div class="sec-body">
+      <div class="two">
+        <figure class="chart" id="disagree-time">
+          <figcaption><h3 class="chart-title">Variants with labs on both sides of the line</h3></figcaption>
+          <div class="legend"></div>
+          <div class="plot"></div>
+          <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
+        </figure>
+        <figure class="chart" id="disagree-genes">
+          <figcaption><h3 class="chart-title">Genes with the most such variants today</h3></figcaption>
+          <div class="plot"></div>
+          <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
+        </figure>
+      </div>
+      <figure class="chart" id="lab-pairs">
+        <figcaption>
+          <h3 class="chart-title">How often two labs sit on opposite sides for the same variant</h3>
+          <p class="chart-note">Each square is a pair among the 12 labs with the most submissions. Darker means a
+            larger share of the variants both labs reported has one lab on each side.</p>
+        </figcaption>
+        <div class="plot"></div>
+        <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
+      </figure>
+    </div>
+  </section>
+
+  <section id="evidence" class="sec">
+    <div class="sec-note">
+      <h2>Why labs change a label</h2>
+      <p class="say" id="evidence-say"></p>
+    </div>
+    <div class="sec-body">
+      <figure class="chart" id="evidence-reasons">
+        <figcaption><h3 class="chart-title">Main kind of evidence named when a lab moved a variant across the line</h3></figcaption>
         <div class="legend"></div>
         <div class="plot"></div>
         <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
       </figure>
-      <figure class="chart" id="disagree-genes">
-        <figcaption><h3 class="chart-title">Genes with the most such variants today</h3></figcaption>
+      <div class="filters">
+        <label for="evidence-filter">Show examples of</label>
+        <select id="evidence-filter"></select>
+      </div>
+      <div class="table-wrap"><table id="evidence-examples"></table></div>
+    </div>
+  </section>
+
+  <section id="model" class="sec">
+    <div class="sec-note">
+      <h2>Does the watch list work?</h2>
+      <p class="say" id="model-say"></p>
+    </div>
+    <div class="sec-body">
+      <div class="two">
+        <figure class="chart" id="model-hits">
+          <figcaption><h3 class="chart-title" id="model-hits-title">Of the 10,000 highest scores, how many crossed within 12 months</h3></figcaption>
+          <div class="plot"></div>
+        </figure>
+        <figure class="chart" id="model-importance">
+          <figcaption><h3 class="chart-title">What the model leans on (share of its total gain)</h3></figcaption>
+          <div class="legend"></div>
+          <div class="plot"></div>
+          <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
+        </figure>
+      </div>
+      <div class="table-wrap"><table id="model-table"></table></div>
+    </div>
+  </section>
+
+  <section id="pipeline" class="sec">
+    <div class="sec-note">
+      <h2>How it was built</h2>
+      <p class="say" id="pipeline-say"></p>
+    </div>
+    <div class="sec-body">
+      <ol class="steps" id="pipeline-steps"></ol>
+      <h3>Does the pipeline reproduce the published study?</h3>
+      <div class="table-wrap"><table id="checks"></table></div>
+      <h3>Runs of the schedule</h3>
+      <div class="table-wrap"><table id="runs"></table></div>
+      <figure class="chart" id="run-steps" hidden>
+        <figcaption>
+          <h3 class="chart-title" id="run-steps-title">Steps of the run that loaded the newest copy</h3>
+          <p class="chart-note">Each bar is one step, placed at the minute it started. Steps on the same
+            minutes ran one after the other on the same laptop.</p>
+        </figcaption>
         <div class="plot"></div>
         <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
       </figure>
     </div>
-    <figure class="chart" id="lab-pairs">
-      <figcaption>
-        <h3 class="chart-title">How often two labs sit on opposite sides for the same variant</h3>
-        <p class="chart-note">Each square is a pair among the 12 labs with the most submissions. Darker means a
-          larger share of the variants both labs reported has one lab on each side.</p>
-      </figcaption>
-      <div class="plot"></div>
-      <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
-    </figure>
-  </section>
-
-  <section id="evidence">
-    <h2>Why labs change a label</h2>
-    <p class="say" id="evidence-say"></p>
-    <figure class="chart" id="evidence-reasons">
-      <figcaption><h3 class="chart-title">Main kind of evidence named when a lab moved a variant across the line</h3></figcaption>
-      <div class="legend"></div>
-      <div class="plot"></div>
-      <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
-    </figure>
-    <div class="filters">
-      <label for="evidence-filter">Show examples of</label>
-      <select id="evidence-filter"></select>
-    </div>
-    <div class="table-wrap tall"><table id="evidence-examples"></table></div>
-  </section>
-
-  <section id="model">
-    <h2>Does the watch list work?</h2>
-    <p class="say" id="model-say"></p>
-    <div class="two">
-      <figure class="chart" id="model-hits">
-        <figcaption><h3 class="chart-title" id="model-hits-title">Of the 10,000 highest scores, how many crossed within 12 months</h3></figcaption>
-        <div class="plot"></div>
-      </figure>
-      <figure class="chart" id="model-importance">
-        <figcaption><h3 class="chart-title">What the model leans on (share of its total gain)</h3></figcaption>
-        <div class="legend"></div>
-        <div class="plot"></div>
-        <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
-      </figure>
-    </div>
-    <div class="table-wrap"><table id="model-table"></table></div>
-  </section>
-
-  <section id="pipeline">
-    <h2>How it was built</h2>
-    <p class="say" id="pipeline-say"></p>
-    <ol class="steps" id="pipeline-steps"></ol>
-    <h3>Does the pipeline reproduce the published study?</h3>
-    <div class="table-wrap"><table id="checks"></table></div>
-    <h3>Runs of the schedule</h3>
-    <div class="table-wrap"><table id="runs"></table></div>
-    <figure class="chart" id="run-steps" hidden>
-      <figcaption>
-        <h3 class="chart-title" id="run-steps-title">Steps of the run that loaded the newest copy</h3>
-        <p class="chart-note">Each bar is one step, placed at the minute it started. Steps on the same
-          minutes ran one after the other on the same laptop.</p>
-      </figcaption>
-      <div class="plot"></div>
-      <details class="numbers"><summary>Show the numbers</summary><div class="table-wrap"></div></details>
-    </figure>
   </section>
 </main>
 
