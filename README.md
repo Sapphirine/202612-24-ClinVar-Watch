@@ -166,12 +166,13 @@ Not checked or not done:
   in `labeling/label_sheet.html` have been labelled.
 * Everything was run on one laptop with Spark in local mode. The jobs were not run on a
   cluster.
-* Training on a GPU is prepared but has not run yet: see the next section.
+* Training on a GPU was timed on one free cloud machine and not repeated (next section).
+  The reported model is the one trained on the laptop's CPU.
 
 ## Training time on a CPU and a GPU
 
 The proposal planned to train on a GPU. XGBoost trains on NVIDIA GPUs only, and the laptop
-has none, so `jobs/19_gpu_timing.py` moves the question to another machine:
+has none, so `jobs/19_gpu_timing.py` takes the question to another machine:
 
 ```
 bin/run jobs/19_gpu_timing.py --pack F.parquet                      # the rows of the training, validation and test cut-offs, one file (138 MB)
@@ -183,20 +184,49 @@ bin/run jobs/19_gpu_timing.py --collect cpu.json gpu.json           # writes res
 
 The packed file carries the model's settings and the split by time, and the part of the
 job that runs with `--data` needs only numpy, pyarrow, xgboost and scikit-learn. Two
-things are timed: the tested model exactly as `jobs/08_train.py` fits it (five fits, each
-stopped by the validation cut-off), and one fit of 300 trees on all 11.6 million rows.
+things are timed, with the same data, settings and XGBoost version (3.2.0) on every
+machine:
 
-Measured so far (`results/training_time.json`):
+* *Tested model*: the model exactly as `jobs/08_train.py` fits it. Five fits that differ
+  only in the random seed, each stopped by the validation cut-off.
+* *Plain fit*: 300 trees on all 11.6 million rows, with no stopping rule. Before a fit,
+  XGBoost cuts every value into one of 256 bins; that step is timed apart from the fit.
 
-| Machine | Tested model, five fits | 300 trees on 11.6 million rows |
-|---|---|---|
-| Laptop CPU (Apple M5 Max, 18 threads) | 90 s | 26 s |
-| GPU (Colab T4) | not run yet | not run yet |
+Measured on 8 December 2026 (`results/training_time.json`):
 
-The laptop run of this job gives the same model as the report, tree for tree (7, 28, 69,
-87 and 36 trees kept; AUROC 0.928; 221 hits among the 10,000 highest scores), so the
-timing fits what was tested. The order of the rows matters for that: each tree is grown
-on a random 80% of the rows, so the packed file keeps the rows in the order
+| Machine | Tested model, five fits | Its test result: AUROC, hits in the top 10,000 | Plain fit: cutting into bins + fit |
+|---|---|---|---|
+| Laptop CPU (Apple M5 Max, 18 threads) | 88 s | 0.928, 221 | 3 s + 25 s |
+| GPU (NVIDIA T4 of a free Colab machine) | 47 s | 0.929, 246 | 44 s + 35 s |
+| CPU of the same Colab machine (Intel Xeon 2.0 GHz, 2 threads) | 822 s | 0.931, 243 | 45 s + 498 s |
+
+What this shows:
+
+* The GPU trains the tested model in about half the laptop's time (47 against 88 s), and
+  18 times faster than the two CPU threads of its own machine (822 s, close to 14 minutes).
+* For the plain fit the laptop is faster than the GPU (25 against 35 s; the GPU's 35 s
+  include copying the binned rows to the GPU). The Colab machine also needs 44 s to cut the
+  values into bins, because that step runs on its two CPU threads; the laptop needs 3 s.
+  Against the CPU of its own machine the GPU is 14 times faster (35 against 498 s).
+* The model is as good on the test year wherever it is trained, but it is not the same
+  model tree for tree. The five fits kept 7, 28, 69, 87 and 36 trees on the laptop, 25, 67,
+  69, 50 and 27 on the GPU, and 6, 60, 46, 58 and 117 on the Colab CPU. The fits differ
+  between the two CPUs as much as between CPU and GPU, so the 246 and 243 hits against 221
+  are not read as a gain from the GPU. On one machine the result repeats exactly (the
+  laptop twice, the GPU twice). Every number reported elsewhere comes from the laptop
+  model; choosing the best of three models by their test result would use the test year
+  more than once.
+* So this model does not need a GPU: on the laptop it trains in a minute and a half.
+
+Limits. Each machine was timed once (the tested model twice on the laptop and on the GPU:
+90 and 88 s, 45 and 47 s), so a difference of a few seconds means nothing. A free Colab
+machine has 12 GB of memory: a first version of the plain fit was stopped there by the
+system, and the job now reads the file one column at a time and hands XGBoost rows that
+are already cut into bins.
+
+The laptop run of this job gives the same model as `results/model_report.json`, tree for
+tree, so the timing fits what was tested. The order of the rows matters for that: each
+tree is grown on a random 80% of the rows, so the packed file keeps the rows in the order
 `jobs/08_train.py` reads them.
 
 ## Data

@@ -27,14 +27,22 @@ Only the training loop is timed, as in jobs/08_train.py; reading the file and ha
 data to XGBoost are reported beside it. The part that runs with --data imports nothing
 from this project, so this one file can be copied to the other machine.
 
+Memory. A free Colab machine has 12 GB. The file is therefore read one column at a time,
+and the fixed timing hands the rows to XGBoost already cut into bins (a QuantileDMatrix,
+1 byte per value in place of 8), so its cutting into bins is counted as "build" and not
+as "fit". The result file is written after each timing; --only runs one of the two and
+keeps the other from an earlier run on the same machine.
+
 Usage:
   python jobs/19_gpu_timing.py --pack gpu_timing_input.parquet
   python jobs/19_gpu_timing.py --data gpu_timing_input.parquet --device cpu  --out timing_laptop_cpu.json
   python jobs/19_gpu_timing.py --data gpu_timing_input.parquet --device cuda --out timing_t4_gpu.json
+  python jobs/19_gpu_timing.py --data gpu_timing_input.parquet --device cuda --out timing_t4_gpu.json --only fixed
   python jobs/19_gpu_timing.py --colab colab/ --data gpu_timing_input.parquet [--split-mb 9]
   python jobs/19_gpu_timing.py --collect timing_laptop_cpu.json timing_t4_gpu.json
 """
 import argparse
+import gc
 import json
 import os
 import platform
@@ -99,12 +107,15 @@ def pack(out_file):
 def load(data_file, parts, columns):
     """The rows of some parts of the split ("train", "validation", "test") as X (float32) and y."""
     import pyarrow.parquet as pq
-    table = pq.read_table(data_file, columns=["label"] + columns,
-                          filters=[("part", "in", [PARTS.index(p) for p in parts])])
-    X = np.empty((table.num_rows, len(columns)), dtype=np.float32)
+    keep = [("part", "in", [PARTS.index(p) for p in parts])]
+
+    def column(name):       # one column at a time: the most memory in use is X and one column
+        return pq.read_table(data_file, columns=[name], filters=keep)[name].to_numpy(zero_copy_only=False)
+
+    y = column("label").astype(np.int8)
+    X = np.empty((len(y), len(columns)), dtype=np.float32)
     for j, c in enumerate(columns):
-        X[:, j] = table[c].to_numpy(zero_copy_only=False)
-    y = table["label"].to_numpy(zero_copy_only=False).astype(np.int8)
+        X[:, j] = column(c)
     return X, y
 
 
@@ -145,7 +156,7 @@ def machine(device):
     return info
 
 
-def timing(data_file, device, out_file, skip_fixed=False):
+def timing(data_file, device, out_file, only=None):
     import pyarrow.parquet as pq
     import xgboost as xgb
     s = json.loads(pq.read_schema(data_file).metadata[META_KEY])
@@ -155,8 +166,27 @@ def timing(data_file, device, out_file, skip_fixed=False):
            "settings": {k: s[k] for k in ("params", "seeds", "max_rounds", "patience", "fixed_rounds")},
            "split_months": s["split_months"], "features": len(cols)}
     print(json.dumps(out["machine"]), flush=True)
+    if only and Path(out_file).exists():        # keep the other timing of an earlier run on this machine
+        earlier = json.loads(Path(out_file).read_text())
+        other = "fixed" if only == "tested" else "tested"
+        if earlier.get("machine") == out["machine"] and earlier.get("settings") == out["settings"] and other in earlier:
+            out[other] = earlier[other]
 
-    # ---- tested: five fits, each stopped by the validation cut-off --------------------
+    def save():
+        Path(out_file).write_text(json.dumps(out, indent=1))
+
+    if only != "fixed":
+        _tested(xgb, data_file, s, cols, params, out)
+        save()
+    if only != "tested":
+        _fixed(xgb, data_file, s, cols, params, out)
+        save()
+    print("wrote", out_file, flush=True)
+    print("RESULT_JSON:", json.dumps(out, separators=(",", ":")), flush=True)
+
+
+def _tested(xgb, data_file, s, cols, params, out):
+    """Five fits, each stopped by the validation cut-off: the tested model of jobs/08_train.py."""
     t0 = time.time()
     Xt, yt = load(data_file, ["train"], cols)
     Xv, yv = load(data_file, ["validation"], cols)
@@ -190,23 +220,27 @@ def timing(data_file, device, out_file, skip_fixed=False):
                      "predict_test_seconds": round(predict_seconds, 2), "test": measures(ye, p)}
     print("tested:", json.dumps(out["tested"]), flush=True)
     del dtrain, dvalid, dtest, fits
+    gc.collect()
 
-    # ---- fixed: one fit of a fixed number of trees on all the rows ------------------------
-    if not skip_fixed:
-        X, y = load(data_file, list(PARTS), cols)
-        d = xgb.DMatrix(X, label=y, feature_names=cols, nthread=-1)
-        rows = len(y)
-        del X
-        t0 = time.time()
-        xgb.train(dict(params, seed=s["seeds"][0]), d, s["fixed_rounds"])
-        seconds = time.time() - t0
-        out["fixed"] = {"rows": rows, "trees": s["fixed_rounds"], "fit_seconds": round(seconds, 1),
-                        "million_rows_times_trees_per_second": round(rows * s["fixed_rounds"] / seconds / 1e6, 1)}
-        print("fixed:", json.dumps(out["fixed"]), flush=True)
 
-    Path(out_file).write_text(json.dumps(out, indent=1))
-    print("wrote", out_file, flush=True)
-    print("RESULT_JSON:", json.dumps(out, separators=(",", ":")), flush=True)
+def _fixed(xgb, data_file, s, cols, params, out):
+    """One fit of a fixed number of trees on all the rows, with no stopping rule."""
+    t0 = time.time()
+    X, y = load(data_file, list(PARTS), cols)
+    read_seconds = time.time() - t0
+    t0 = time.time()
+    d = xgb.QuantileDMatrix(X, label=y, feature_names=cols, max_bin=params["max_bin"], nthread=-1)
+    build_seconds = time.time() - t0
+    rows = len(y)
+    del X
+    gc.collect()
+    t0 = time.time()
+    xgb.train(dict(params, seed=s["seeds"][0]), d, s["fixed_rounds"])
+    seconds = time.time() - t0
+    out["fixed"] = {"rows": rows, "trees": s["fixed_rounds"], "fit_seconds": round(seconds, 1),
+                    "build_seconds": round(build_seconds, 1), "read_seconds": round(read_seconds, 1),
+                    "million_rows_times_trees_per_second": round(rows * s["fixed_rounds"] / seconds / 1e6, 1)}
+    print("fixed:", json.dumps(out["fixed"]), flush=True)
 
 
 # ---------------------------------------------------------------------------
@@ -281,10 +315,10 @@ def collect(files):
            "runs": runs}
     (RESULTS_DIR / "training_time.json").write_text(json.dumps(out, indent=1))
     for r in runs:
-        m, t = r["machine"], r["tested"]
-        print(f"{m.get('gpu') or m.get('cpu')} ({m['device']}, {m['cpu_threads']} threads): tested {t['fit_seconds']} s, "
-              f"AUROC {t['test']['auroc']}, top 10,000 {t['test']['hits_top_10000']}"
-              + (f"; fixed {r['fixed']['fit_seconds']} s" if "fixed" in r else ""))
+        m, t, f = r["machine"], r.get("tested"), r.get("fixed")
+        said = ([f"tested {t['fit_seconds']} s, AUROC {t['test']['auroc']}, top 10,000 {t['test']['hits_top_10000']}"]
+                if t else []) + ([f"fixed {f['fit_seconds']} s (build {f.get('build_seconds')} s)"] if f else [])
+        print(f"{m.get('gpu') or m.get('cpu')} ({m['device']}, {m['cpu_threads']} threads): " + "; ".join(said))
     print("wrote", RESULTS_DIR / "training_time.json")
 
 
@@ -294,7 +328,7 @@ def main():
     ap.add_argument("--data", metavar="FILE")
     ap.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     ap.add_argument("--out", default="timing.json")
-    ap.add_argument("--skip-fixed", action="store_true", help="leave out the fixed timing")
+    ap.add_argument("--only", choices=["tested", "fixed"], help="run one of the two timings")
     ap.add_argument("--collect", nargs="+", metavar="JSON")
     ap.add_argument("--colab", metavar="DIR", help="write the Colab notebook (needs --data)")
     ap.add_argument("--split-mb", type=float, default=None, help="with --colab: also cut the data file into parts")
@@ -306,7 +340,7 @@ def main():
             ap.error("--colab needs --data")
         colab(a.colab, a.data, a.split_mb)
     elif a.data:
-        timing(a.data, a.device, a.out, a.skip_fixed)
+        timing(a.data, a.device, a.out, a.only)
     elif a.collect:
         collect(a.collect)
     else:

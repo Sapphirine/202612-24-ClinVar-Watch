@@ -2,7 +2,7 @@
  "what": "training time of the boosted trees on a CPU and on a GPU: the same data, settings and XGBoost version on every machine (jobs/19_gpu_timing.py)",
  "runs": [
   {
-   "when": "2026-12-08 11:33:19",
+   "when": "2026-12-08 12:00:30",
    "machine": {
     "device": "cpu",
     "system": "Darwin",
@@ -55,13 +55,13 @@
    "tested": {
     "train_rows": 5327972,
     "validation_rows": 2838621,
-    "fit_seconds": 90.4,
+    "fit_seconds": 88.1,
     "fit_seconds_each": [
-     10.74,
-     14.25,
-     23.01,
-     26.84,
-     15.6
+     10.37,
+     13.55,
+     22.14,
+     25.51,
+     16.51
     ],
     "trees_kept_each": [
      7,
@@ -71,9 +71,9 @@
      36
     ],
     "trees_grown": 527,
-    "read_seconds": 5.1,
-    "hand_over_seconds": 0.9,
-    "predict_test_seconds": 0.42,
+    "read_seconds": 5.8,
+    "hand_over_seconds": 0.6,
+    "predict_test_seconds": 0.43,
     "test": {
      "n": 3431156,
      "positives": 1661,
@@ -86,10 +86,199 @@
    "fixed": {
     "rows": 11597749,
     "trees": 300,
-    "fit_seconds": 26.1,
-    "million_rows_times_trees_per_second": 133.1
+    "fit_seconds": 25.2,
+    "build_seconds": 2.8,
+    "read_seconds": 5.8,
+    "million_rows_times_trees_per_second": 138.2
    },
    "file": "timing_laptop_cpu.json"
+  },
+  {
+   "when": "2026-12-08 17:01:09",
+   "machine": {
+    "device": "cuda",
+    "system": "Linux",
+    "machine": "x86_64",
+    "cpu_threads": 2,
+    "python": "3.13.16",
+    "xgboost": "3.2.0",
+    "xgboost_built_with_cuda": true,
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "gpu": "Tesla T4, 15360 MiB"
+   },
+   "settings": {
+    "params": {
+     "objective": "binary:logistic",
+     "eval_metric": "aucpr",
+     "tree_method": "hist",
+     "max_depth": 6,
+     "eta": 0.08,
+     "subsample": 0.8,
+     "colsample_bytree": 0.8,
+     "min_child_weight": 5,
+     "lambda": 1.0,
+     "max_bin": 256
+    },
+    "seeds": [
+     7,
+     1,
+     2,
+     3,
+     4
+    ],
+    "max_rounds": 2000,
+    "patience": 60,
+    "fixed_rounds": 300
+   },
+   "split_months": {
+    "train": [
+     "2020-07",
+     "2021-07",
+     "2022-07",
+     "2023-07"
+    ],
+    "validation": [
+     "2024-07"
+    ],
+    "test": [
+     "2025-07"
+    ]
+   },
+   "features": 67,
+   "tested": {
+    "train_rows": 5327972,
+    "validation_rows": 2838621,
+    "fit_seconds": 46.6,
+    "fit_seconds_each": [
+     9.64,
+     10.04,
+     10.4,
+     9.12,
+     7.36
+    ],
+    "trees_kept_each": [
+     25,
+     67,
+     69,
+     50,
+     27
+    ],
+    "trees_grown": 538,
+    "read_seconds": 24.3,
+    "hand_over_seconds": 13.3,
+    "predict_test_seconds": 1.09,
+    "test": {
+     "n": 3431156,
+     "positives": 1661,
+     "auroc": 0.9288,
+     "hits_top_1000": 36,
+     "hits_top_10000": 246,
+     "hits_top_100000": 889
+    }
+   },
+   "fixed": {
+    "rows": 11597749,
+    "trees": 300,
+    "fit_seconds": 34.7,
+    "build_seconds": 43.5,
+    "read_seconds": 24.7,
+    "million_rows_times_trees_per_second": 100.3
+   },
+   "note": "run in a free Colab session (T4) on 2026-12-08; the result line the job printed was read from the notebook page and saved here unchanged. The clock of the Colab machine is UTC.",
+   "file": "timing_t4_gpu.json"
+  },
+  {
+   "when": "2026-12-08 17:04:22",
+   "machine": {
+    "device": "cpu",
+    "system": "Linux",
+    "machine": "x86_64",
+    "cpu_threads": 2,
+    "python": "3.13.16",
+    "xgboost": "3.2.0",
+    "xgboost_built_with_cuda": true,
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz"
+   },
+   "settings": {
+    "params": {
+     "objective": "binary:logistic",
+     "eval_metric": "aucpr",
+     "tree_method": "hist",
+     "max_depth": 6,
+     "eta": 0.08,
+     "subsample": 0.8,
+     "colsample_bytree": 0.8,
+     "min_child_weight": 5,
+     "lambda": 1.0,
+     "max_bin": 256
+    },
+    "seeds": [
+     7,
+     1,
+     2,
+     3,
+     4
+    ],
+    "max_rounds": 2000,
+    "patience": 60,
+    "fixed_rounds": 300
+   },
+   "split_months": {
+    "train": [
+     "2020-07",
+     "2021-07",
+     "2022-07",
+     "2023-07"
+    ],
+    "validation": [
+     "2024-07"
+    ],
+    "test": [
+     "2025-07"
+    ]
+   },
+   "features": 67,
+   "tested": {
+    "train_rows": 5327972,
+    "validation_rows": 2838621,
+    "fit_seconds": 822.0,
+    "fit_seconds_each": [
+     99.68,
+     171.36,
+     144.97,
+     162.2,
+     243.84
+    ],
+    "trees_kept_each": [
+     6,
+     60,
+     46,
+     58,
+     117
+    ],
+    "trees_grown": 587,
+    "read_seconds": 24.3,
+    "hand_over_seconds": 13.3,
+    "predict_test_seconds": 18.68,
+    "test": {
+     "n": 3431156,
+     "positives": 1661,
+     "auroc": 0.9311,
+     "hits_top_1000": 41,
+     "hits_top_10000": 243,
+     "hits_top_100000": 886
+    }
+   },
+   "fixed": {
+    "rows": 11597749,
+    "trees": 300,
+    "fit_seconds": 497.9,
+    "build_seconds": 44.9,
+    "read_seconds": 25.0,
+    "million_rows_times_trees_per_second": 7.0
+   },
+   "note": "run in the same free Colab session as the T4 run, on 2026-12-08, with the machine's CPU; the result line the job printed was read from the notebook page and saved here unchanged. The clock of the Colab machine is UTC.",
+   "file": "timing_colab_cpu.json"
   }
  ]
 }
