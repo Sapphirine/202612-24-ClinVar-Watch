@@ -1,0 +1,15 @@
+#!/bin/bash
+# Parse release files while the download is still running; stop when both are finished.
+#   bin/parse_follow [cores]
+DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
+CORES="${1:-10}"
+cd "$DIR"
+while true; do
+  running=0; pgrep -f "jobs/01_download.py" > /dev/null && running=1
+  out=$(bin/run jobs/02_parse.py --cores "$CORES" 2>&1)
+  echo "$(date +%H:%M:%S) $(echo "$out" | grep -E "to parse|parsed " | tr '\n' ' ')"
+  if [ "$running" = 0 ] && echo "$out" | grep -q " 0 to parse"; then
+    echo "$(date +%H:%M:%S) download finished and nothing left to parse"; echo "$out" | tail -1; break
+  fi
+  echo "$out" | grep -q " 0 to parse" && sleep 180
+done

@@ -1,0 +1,9 @@
+# Python
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# The data, the Parquet store, the trained model and the Airflow home are not in this
+# repository: they live in the folder named by CLINVAR_WATCH_DATA (see README, "Data").

@@ -1,0 +1,18 @@
+{
+ "variation_id": 185084,
+ "gene": "BRCA2",
+ "name": "NM_000059.4(BRCA2):c.316G>A (p.Gly106Arg)",
+ "rank": 683,
+ "score": 0.0526,
+ "row": 4,
+ "quotes": 1,
+ "label": "the fourth row, NM_000059.4(BRCA2):c.316G>A (p.Gly106Arg)",
+ "say": "6 labs: 4 on the disease-causing side, 2 uncertain. ClinVar’s combined label is “Uncertain significance”. It is number 683 of 4.3 million on the watch list. On the right: why the model put it there, and what Ambry Genetics wrote when it changed side in August 2025.",
+ "url": "http://127.0.0.1:8765/?v=185084",
+ "others_considered": [
+  52919,
+  142617,
+  91457,
+  568479
+ ]
+}

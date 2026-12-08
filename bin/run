@@ -1,0 +1,6 @@
+#!/bin/bash
+# Run one job with the project's Python environment, hiding Spark's start-up chatter.
+#   bin/run jobs/04_history.py
+DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
+PY="${CLINVAR_WATCH_PYTHON:-/opt/anaconda3/envs/clinvar_watch/bin/python}"
+cd "$DIR" && "$PY" "$@" 2> >(grep -v -E "WARN |setLogLevel|^$|Setting default log level|NativeCodeLoader" >&2)

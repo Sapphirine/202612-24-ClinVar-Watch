@@ -1,0 +1,286 @@
+{
+ "what": "A small search over settings of the boosted trees (all features, trained on the cut-offs 2020-07 to 2023-07). Each row changes the listed settings from the ones in jobs/08_train.py. 'valid' is the 2024-07 cut-off, 'test_info_only' the 2025-07 cut-off; the test column was not used to choose anything.",
+ "outcome": "Kept the settings of jobs/08_train.py. Average precision on the validation cut-off swings widely between settings (it rests on a few hundred high-ranked positives) and does not carry over to the test cut-off, where every setting lands in the same range.",
+ "test_range": {
+  "auroc": [
+   0.9014,
+   0.9361
+  ],
+  "ap": [
+   0.0104,
+   0.0145
+  ],
+  "top1k": [
+   21,
+   38
+  ],
+  "top10k": [
+   203,
+   239
+  ],
+  "top100k": [
+   776,
+   920
+  ]
+ },
+ "run": "2026-12-04",
+ "rows": [
+  {
+   "change": {},
+   "trees": 99,
+   "seconds": 33,
+   "valid": {
+    "auroc": 0.9522,
+    "ap": 0.0462,
+    "top1k": 79,
+    "top10k": 712,
+    "top100k": 2082
+   },
+   "test_info_only": {
+    "auroc": 0.9325,
+    "ap": 0.0141,
+    "top1k": 21,
+    "top10k": 237,
+    "top100k": 895
+   }
+  },
+  {
+   "change": {
+    "max_depth": 4
+   },
+   "trees": 114,
+   "seconds": 31,
+   "valid": {
+    "auroc": 0.9485,
+    "ap": 0.0557,
+    "top1k": 121,
+    "top10k": 833,
+    "top100k": 2075
+   },
+   "test_info_only": {
+    "auroc": 0.9265,
+    "ap": 0.0127,
+    "top1k": 31,
+    "top10k": 221,
+    "top100k": 868
+   }
+  },
+  {
+   "change": {
+    "max_depth": 8
+   },
+   "trees": 151,
+   "seconds": 50,
+   "valid": {
+    "auroc": 0.955,
+    "ap": 0.0433,
+    "top1k": 68,
+    "top10k": 657,
+    "top100k": 2092
+   },
+   "test_info_only": {
+    "auroc": 0.9361,
+    "ap": 0.0125,
+    "top1k": 29,
+    "top10k": 239,
+    "top100k": 886
+   }
+  },
+  {
+   "change": {
+    "min_child_weight": 30
+   },
+   "trees": 119,
+   "seconds": 37,
+   "valid": {
+    "auroc": 0.9511,
+    "ap": 0.0445,
+    "top1k": 74,
+    "top10k": 719,
+    "top100k": 2074
+   },
+   "test_info_only": {
+    "auroc": 0.9301,
+    "ap": 0.0114,
+    "top1k": 22,
+    "top10k": 221,
+    "top100k": 870
+   }
+  },
+  {
+   "change": {
+    "eta": 0.03
+   },
+   "trees": 54,
+   "seconds": 20,
+   "valid": {
+    "auroc": 0.9488,
+    "ap": 0.063,
+    "top1k": 187,
+    "top10k": 898,
+    "top100k": 2065
+   },
+   "test_info_only": {
+    "auroc": 0.9263,
+    "ap": 0.0117,
+    "top1k": 27,
+    "top10k": 239,
+    "top100k": 852
+   }
+  },
+  {
+   "change": {
+    "lambda": 10.0,
+    "min_child_weight": 20
+   },
+   "trees": 5,
+   "seconds": 13,
+   "valid": {
+    "auroc": 0.9399,
+    "ap": 0.1061,
+    "top1k": 236,
+    "top10k": 728,
+    "top100k": 2033
+   },
+   "test_info_only": {
+    "auroc": 0.9014,
+    "ap": 0.0104,
+    "top1k": 36,
+    "top10k": 211,
+    "top100k": 803
+   }
+  },
+  {
+   "change": {
+    "max_depth": 4,
+    "eta": 0.03,
+    "min_child_weight": 20
+   },
+   "trees": 273,
+   "seconds": 58,
+   "valid": {
+    "auroc": 0.9488,
+    "ap": 0.0518,
+    "top1k": 86,
+    "top10k": 868,
+    "top100k": 2068
+   },
+   "test_info_only": {
+    "auroc": 0.9239,
+    "ap": 0.0115,
+    "top1k": 25,
+    "top10k": 223,
+    "top100k": 867
+   }
+  },
+  {
+   "change": {
+    "scale_pos_weight": 20
+   },
+   "trees": 57,
+   "seconds": 23,
+   "valid": {
+    "auroc": 0.9501,
+    "ap": 0.0549,
+    "top1k": 85,
+    "top10k": 927,
+    "top100k": 2077
+   },
+   "test_info_only": {
+    "auroc": 0.9281,
+    "ap": 0.0123,
+    "top1k": 26,
+    "top10k": 239,
+    "top100k": 859
+   }
+  },
+  {
+   "change": {
+    "colsample_bytree": 0.5,
+    "subsample": 0.6
+   },
+   "trees": 25,
+   "seconds": 18,
+   "valid": {
+    "auroc": 0.947,
+    "ap": 0.0678,
+    "top1k": 173,
+    "top10k": 868,
+    "top100k": 2046
+   },
+   "test_info_only": {
+    "auroc": 0.9224,
+    "ap": 0.0111,
+    "top1k": 35,
+    "top10k": 203,
+    "top100k": 840
+   }
+  },
+  {
+   "change": {
+    "max_delta_step": 1
+   },
+   "trees": 134,
+   "seconds": 38,
+   "valid": {
+    "auroc": 0.9537,
+    "ap": 0.0535,
+    "top1k": 103,
+    "top10k": 826,
+    "top100k": 2106
+   },
+   "test_info_only": {
+    "auroc": 0.9305,
+    "ap": 0.0145,
+    "top1k": 38,
+    "top10k": 222,
+    "top100k": 920
+   }
+  },
+  {
+   "change": {
+    "eval_metric": "auc"
+   },
+   "trees": 404,
+   "seconds": 103,
+   "valid": {
+    "auroc": 0.9544,
+    "ap": 0.0391,
+    "top1k": 54,
+    "top10k": 551,
+    "top100k": 2080
+   },
+   "test_info_only": {
+    "auroc": 0.9334,
+    "ap": 0.013,
+    "top1k": 23,
+    "top10k": 206,
+    "top100k": 916
+   }
+  },
+  {
+   "change": {
+    "max_depth": 8,
+    "min_child_weight": 50,
+    "lambda": 10.0,
+    "eta": 0.03
+   },
+   "trees": 33,
+   "seconds": 17,
+   "valid": {
+    "auroc": 0.9481,
+    "ap": 0.048,
+    "top1k": 52,
+    "top10k": 818,
+    "top100k": 2029
+   },
+   "test_info_only": {
+    "auroc": 0.9244,
+    "ap": 0.0107,
+    "top1k": 29,
+    "top10k": 221,
+    "top100k": 776
+   }
+  }
+ ]
+}

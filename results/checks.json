@@ -1,0 +1,73 @@
+{
+ "paper": {
+  "total_variants": 3678303,
+  "variants_with_changes": 342057,
+  "label_changes": 697698,
+  "care_changing_events": 48989,
+  "care_changing_variants": 25105,
+  "july_2025_variants": 3594583,
+  "july_2025_submissions": 5432536
+ },
+ "generated": "2026-12-04 22:05:39",
+ "releases_in_store": 166,
+ "releases_in_paper_span": 149,
+ "last_paper_month_in_store": "2025-07",
+ "A_monthly_counts": {
+  "months_compared": 148,
+  "months_equal": 148,
+  "months_different": [],
+  "months_in_paper": 148
+ },
+ "B_history_rows": {
+  "rows_compared": 144680492,
+  "only_in_paper": 0,
+  "only_here": 0,
+  "same_label": 144680492,
+  "same_category": 144680492,
+  "same_review_status": 144680492,
+  "same_n_submissions": 144680492
+ },
+ "C_label_changes": {
+  "events_here": 697698,
+  "events_in_paper": 697698,
+  "identical": 697698,
+  "only_here": 0,
+  "only_in_paper": 0
+ },
+ "D_headline": {
+  "total_variants": 3678303,
+  "label_changes": 697698,
+  "care_changing_events": 48989,
+  "care_changing_variants": 25105,
+  "variants_with_changes": 342057
+ },
+ "july_2025": {
+  "variants": 3594583,
+  "submissions": 5432536,
+  "with_comment": 3195427,
+  "with_label": 5432536
+ },
+ "E_two_layouts_july_2025": {
+  "variants_compared": 3595245,
+  "only_newest_layout": 662,
+  "only_middle_layout": 0,
+  "same_category": 3594583,
+  "different_category": 0,
+  "opposite_side": 0,
+  "top_differences": []
+ },
+ "F_no_row_twice": {
+  "variant_month": {
+   "rows": 218816119,
+   "distinct_keys": 218816119,
+   "duplicate_rows": 0,
+   "folders_with_files_of_two_writes": 0
+  },
+  "submission_month": {
+   "rows": 332287430,
+   "distinct_keys": 332287430,
+   "duplicate_rows": 0,
+   "folders_with_files_of_two_writes": 0
+  }
+ }
+}

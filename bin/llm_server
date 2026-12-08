@@ -1,0 +1,30 @@
+#!/bin/bash
+# Start or stop the open language model used in step 4 (llama.cpp server on this machine).
+#   bin/llm_server start | stop | stop-if-started | status
+#   LLM_SLOTS=8 bin/llm_server start     more requests at the same time (needs more memory)
+DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
+MODEL="${LLM_GGUF:-$HOME/models/qwen3.8-27b-uncensored/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-Q8_K_P.gguf}"
+PORT="${LLM_PORT:-8081}"
+SLOTS="${LLM_SLOTS:-4}"                 # requests answered at the same time; each gets 6,144 tokens of context
+DATA="${CLINVAR_WATCH_DATA:-$(cd "$DIR/.." && pwd -P)/clinvar_watch_data}"
+FLAG="$DATA/llm_server.started_by_pipeline"
+up() { curl -s -m 2 "http://127.0.0.1:$PORT/health" | grep -q ok; }
+case "$1" in
+  start)
+    if up; then echo "model server already running on port $PORT"; exit 0; fi
+    nohup llama-server --model "$MODEL" --alias qwen3.8-27b --host 127.0.0.1 --port "$PORT" \
+      -ngl all --ctx-size $((SLOTS * 6144)) --parallel "$SLOTS" --jinja \
+      --chat-template-kwargs '{"enable_thinking":false}' --temp 0 \
+      > "$DATA/logs/llama_server.log" 2>&1 &
+    echo $! > "$FLAG"
+    for i in $(seq 1 100); do sleep 3; up && { echo "model server ready"; exit 0; }; done
+    echo "model server did not start; see $DATA/logs/llama_server.log" >&2; exit 1 ;;
+  stop-if-started)
+    [ -f "$FLAG" ] && { kill "$(cat "$FLAG")" 2>/dev/null; rm -f "$FLAG"; echo "model server stopped"; }
+    exit 0 ;;
+  stop)
+    pkill -f "llama-server .*--port $PORT" && echo "model server stopped"; rm -f "$FLAG"; exit 0 ;;
+  status)
+    up && echo "running on port $PORT" || echo "not running" ;;
+  *) echo "usage: bin/llm_server start|stop|stop-if-started|status"; exit 2 ;;
+esac

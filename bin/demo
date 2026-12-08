@@ -1,0 +1,30 @@
+#!/bin/bash
+# Start or stop everything the live demo needs.
+#   bin/demo start    dashboard on http://127.0.0.1:8765 and Airflow on http://127.0.0.1:8090
+#   bin/demo stop     stop both
+#   bin/demo status   say what is running
+DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
+DATA="${CLINVAR_WATCH_DATA:-$(cd "$DIR/.." && pwd -P)/clinvar_watch_data}"
+PIDFILE="$DATA/dashboard.pid"
+case "$1" in
+  start)
+    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+      echo "dashboard already running"
+    else
+      nohup "$DIR/bin/run" dashboard/serve.py --port 8765 > "$DATA/logs/dashboard.out" 2>&1 &
+      echo $! > "$PIDFILE"
+    fi
+    "$DIR/bin/airflow" up
+    echo "Dashboard: http://127.0.0.1:8765"
+    echo "Airflow:   http://127.0.0.1:8090/dags/clinvar_watch/grid   (login in $DATA/airflow/ui_login.txt)" ;;
+  stop)
+    [ -f "$PIDFILE" ] && pkill -P "$(cat "$PIDFILE")" 2>/dev/null; [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
+    pkill -f "dashboard/serve.py" 2>/dev/null; rm -f "$PIDFILE"
+    "$DIR/bin/airflow" down
+    echo "dashboard stopped" ;;
+  status)
+    curl -s -m 3 http://127.0.0.1:8765/api/status > /dev/null && echo "dashboard: running" || echo "dashboard: not running"
+    curl -s -m 3 -o /dev/null http://127.0.0.1:8090/health && echo "airflow page: running" || echo "airflow page: not running"
+    pgrep -f "airflow scheduler" > /dev/null && echo "airflow scheduler: running" || echo "airflow scheduler: not running" ;;
+  *) echo "usage: bin/demo start|stop|status"; exit 1 ;;
+esac

@@ -1,0 +1,47 @@
+#!/bin/bash
+# Run Airflow for this project with its own home folder, so it does not touch any other
+# Airflow set-up on the machine.
+#   bin/airflow setup               create the database and a local login (first time only)
+#   bin/airflow up                  start the scheduler and the web page (http://127.0.0.1:8090)
+#   bin/airflow down                stop both
+#   bin/airflow dags trigger clinvar_watch      (any other airflow command passes through)
+DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
+AIRFLOW_BIN="${AIRFLOW_BIN:-/opt/anaconda3/envs/bigdata_hw2/bin/airflow}"
+# The scheduler starts each task with the command "airflow", so the folder of that program must be on the PATH.
+export PATH="$(dirname "$AIRFLOW_BIN"):$PATH"
+export AIRFLOW_HOME="${CLINVAR_WATCH_DATA:-$(cd "$DIR/.." && pwd -P)/clinvar_watch_data}/airflow"
+export AIRFLOW__CORE__DAGS_FOLDER="$DIR/airflow/dags"
+export AIRFLOW__CORE__LOAD_EXAMPLES=False
+export AIRFLOW__CORE__EXECUTOR=SequentialExecutor
+export AIRFLOW__WEBSERVER__WEB_SERVER_HOST=127.0.0.1
+export AIRFLOW__WEBSERVER__WEB_SERVER_PORT=8090
+export AIRFLOW__WEBSERVER__EXPOSE_CONFIG=False
+export AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL=30
+export PYTHONPATH="$DIR/airflow/config${PYTHONPATH:+:$PYTHONPATH}"
+export CLINVAR_WATCH_PROJECT="$DIR"
+export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
+export NO_PROXY="*"
+mkdir -p "$AIRFLOW_HOME/logs"
+case "$1" in
+  setup)
+    "$AIRFLOW_BIN" db migrate || exit 1
+    LOGIN="$AIRFLOW_HOME/ui_login.txt"
+    if [ ! -f "$LOGIN" ]; then
+      PW="$(python3 -c 'import secrets; print(secrets.token_urlsafe(12))')"
+      "$AIRFLOW_BIN" users create --username watch --password "$PW" --firstname ClinVar --lastname Watch \
+        --role Admin --email watch@localhost > /dev/null && printf 'user: watch\npassword: %s\n' "$PW" > "$LOGIN"
+      chmod 600 "$LOGIN"
+    fi
+    echo "Airflow is set up. The login for the web page is in $LOGIN" ;;
+  up)
+    nohup "$AIRFLOW_BIN" scheduler > "$AIRFLOW_HOME/logs/scheduler.out" 2>&1 & echo $! > "$AIRFLOW_HOME/scheduler.pid"
+    nohup "$AIRFLOW_BIN" webserver > "$AIRFLOW_HOME/logs/webserver.out" 2>&1 & echo $! > "$AIRFLOW_HOME/webserver.pid"
+    echo "Airflow is starting: http://127.0.0.1:8090 (login in $AIRFLOW_HOME/ui_login.txt)" ;;
+  down)
+    for p in scheduler webserver; do
+      [ -f "$AIRFLOW_HOME/$p.pid" ] && kill "$(cat "$AIRFLOW_HOME/$p.pid")" 2>/dev/null; rm -f "$AIRFLOW_HOME/$p.pid"
+    done
+    pkill -f "airflow webserver" 2>/dev/null; pkill -f "gunicorn: .*airflow" 2>/dev/null
+    echo "Airflow stopped" ;;
+  *) exec "$AIRFLOW_BIN" "$@" ;;
+esac

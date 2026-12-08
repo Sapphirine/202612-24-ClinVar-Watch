@@ -1,0 +1,55 @@
+{
+ "variant_month": {
+  "rows": 218816119,
+  "gb": 2.6,
+  "files": 166
+ },
+ "submission_month": {
+  "rows": 332287430,
+  "gb": 4.69,
+  "files": 166
+ },
+ "variant_events": {
+  "rows": 809543,
+  "gb": 0.01,
+  "files": 8
+ },
+ "submission_events": {
+  "rows": 8005525,
+  "gb": 0.14,
+  "files": 48
+ },
+ "features": {
+  "rows": 25707962,
+  "gb": 0.42,
+  "files": 14
+ },
+ "serving/variant_runs": {
+  "rows": 5609567,
+  "gb": 0.02,
+  "files": 18
+ },
+ "serving/submission_runs": {
+  "rows": 7858964,
+  "gb": 0.07,
+  "files": 18
+ },
+ "serving/variant_index": {
+  "rows": 4714192,
+  "gb": 0.14,
+  "files": 17
+ },
+ "raw/submissions": {
+  "gb": 6.8,
+  "files": 166
+ },
+ "raw/variants": {
+  "gb": 4.16,
+  "files": 166
+ },
+ "raw/comments": {
+  "gb": 10.19,
+  "files": 166
+ },
+ "all_parquet_gb": 30.4
+}

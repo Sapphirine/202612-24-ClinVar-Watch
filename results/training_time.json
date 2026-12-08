@@ -1,0 +1,95 @@
+{
+ "what": "training time of the boosted trees on a CPU and on a GPU: the same data, settings and XGBoost version on every machine (jobs/19_gpu_timing.py)",
+ "runs": [
+  {
+   "when": "2026-12-08 11:33:19",
+   "machine": {
+    "device": "cpu",
+    "system": "Darwin",
+    "machine": "arm64",
+    "cpu_threads": 18,
+    "python": "3.11.18",
+    "xgboost": "3.2.0",
+    "xgboost_built_with_cuda": false,
+    "cpu": "Apple M5 Max"
+   },
+   "settings": {
+    "params": {
+     "objective": "binary:logistic",
+     "eval_metric": "aucpr",
+     "tree_method": "hist",
+     "max_depth": 6,
+     "eta": 0.08,
+     "subsample": 0.8,
+     "colsample_bytree": 0.8,
+     "min_child_weight": 5,
+     "lambda": 1.0,
+     "max_bin": 256
+    },
+    "seeds": [
+     7,
+     1,
+     2,
+     3,
+     4
+    ],
+    "max_rounds": 2000,
+    "patience": 60,
+    "fixed_rounds": 300
+   },
+   "split_months": {
+    "train": [
+     "2020-07",
+     "2021-07",
+     "2022-07",
+     "2023-07"
+    ],
+    "validation": [
+     "2024-07"
+    ],
+    "test": [
+     "2025-07"
+    ]
+   },
+   "features": 67,
+   "tested": {
+    "train_rows": 5327972,
+    "validation_rows": 2838621,
+    "fit_seconds": 90.4,
+    "fit_seconds_each": [
+     10.74,
+     14.25,
+     23.01,
+     26.84,
+     15.6
+    ],
+    "trees_kept_each": [
+     7,
+     28,
+     69,
+     87,
+     36
+    ],
+    "trees_grown": 527,
+    "read_seconds": 5.1,
+    "hand_over_seconds": 0.9,
+    "predict_test_seconds": 0.42,
+    "test": {
+     "n": 3431156,
+     "positives": 1661,
+     "auroc": 0.9283,
+     "hits_top_1000": 34,
+     "hits_top_10000": 221,
+     "hits_top_100000": 885
+    }
+   },
+   "fixed": {
+    "rows": 11597749,
+    "trees": 300,
+    "fit_seconds": 26.1,
+    "million_rows_times_trees_per_second": 133.1
+   },
+   "file": "timing_laptop_cpu.json"
+  }
+ ]
+}

@@ -1,0 +1,39 @@
+{
+ "lookup_ms": 12.0,
+ "lookup_ms_p95": 20.7,
+ "lookup_variants_in_index": 4714192,
+ "label_strings": 266,
+ "newest_file_gb": 6.09,
+ "newest_file": "ClinVarVCVRelease_2026-12.xml.gz",
+ "earlier_crossers": {
+  "what": "variants whose combined label or a lab's label had crossed the line before the test cut-off",
+  "variants": 19348,
+  "crossed_in_test_year": 102,
+  "hits_top_10000": 221,
+  "hits_top_10000_never_crossed_before": 189,
+  "all_crossings_never_crossed_before": 1559
+ },
+ "test_year_groups": {
+  "all": {
+   "variants": 3431156,
+   "crossed": 1661
+  },
+  "a_lab_says_harmless": {
+   "variants": 1267797,
+   "crossed": 11
+  },
+  "a_lab_on_the_other_side": {
+   "variants": 9938,
+   "crossed": 84
+  },
+  "a_lab_changed_side_before": {
+   "variants": 14478,
+   "crossed": 53
+  }
+ },
+ "labs_on_both_sides": {
+  "variants": 43491,
+  "labelled_conflicting": 32286,
+  "label_on_one_side": 11177
+ }
+}

@@ -1,0 +1,4 @@
+{"when": "2026-12-04 18:36:18", "model": "qwen3.8-27b", "answered": 24, "failed": 0, "wall_minutes": 0.79, "workers": 4, "per_minute": 30.4, "prompt_tokens": 17543, "completion_tokens": 742}
+{"when": "2026-12-04 22:00:37", "model": "qwen3.8-27b", "answered": 49, "failed": 0, "wall_minutes": 1.22, "workers": 4, "per_minute": 40.0, "prompt_tokens": 29497, "completion_tokens": 1262}
+{"when": "2026-12-05 01:50:33", "model": "qwen3.8-27b", "answered": 5471, "failed": 3, "wall_minutes": 185.64, "workers": 8, "per_minute": 29.5, "prompt_tokens": 4600522, "completion_tokens": 183727}
+{"when": "2026-12-05 01:51:32", "model": "qwen3.8-27b", "answered": 3, "failed": 0, "wall_minutes": 0.31, "workers": 3, "per_minute": 9.5, "prompt_tokens": 2160, "completion_tokens": 409}
