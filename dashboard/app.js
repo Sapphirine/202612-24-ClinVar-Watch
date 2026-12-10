@@ -290,7 +290,9 @@
   }
 
   // ---- watch list ---------------------------------------------------------------------
-  let apiUp = false;
+  // Does the project's server answer? Without it (a static host) the page reads the look-ups
+  // that jobs/20_public_copy.py saved beside it.
+  const server = fetchJson("api/status").then(() => true, () => false);
   const watchColumns = [
     { head: "Rank", num: true, cell: (r) => (r.rank ? num(r.rank) : "") },
     { head: "Variant", cls: "v", cell: variantCell },
@@ -311,21 +313,23 @@
     const draw = (rows) => table($("watchlist"), watchColumns, rows,
       { page: 25, pick: (r) => openVariant(r.variation_id), empty: "No variant matches." });
     draw(watch.rows);
-    let timer;
+    const listed = (q) => watch.rows.filter((r) => (r.gene || "").startsWith(q) ||
+      (q.length >= 4 && (r.name || "").toUpperCase().includes(q)));
+    let timer, asked = 0;
     $("watch-gene").addEventListener("input", (e) => {
       clearTimeout(timer);
       const q = e.target.value.trim().toUpperCase();
+      const mine = ++asked;                     // an answer that arrives after a newer question is dropped
+      const show = (rows, hint) => { if (mine !== asked) return; $("watch-hint").textContent = hint; draw(rows); };
       timer = setTimeout(() => {
-        if (!q) { $("watch-hint").textContent = ""; return draw(watch.rows); }
-        if (apiUp) {
-          fetchJson(`api/search?q=${encodeURIComponent(q)}`).then((res) => {
-            $("watch-hint").textContent = `${res.rows.length} highest-ranked variants of ${q}, found in ${res.lookup_ms} ms`;
-            draw(res.rows);
-          }).catch(() => draw(watch.rows.filter((r) => (r.gene || "").startsWith(q))));
-        } else {
-          $("watch-hint").textContent = "within the listed variants";
-          draw(watch.rows.filter((r) => (r.gene || "").startsWith(q)));
-        }
+        if (!q) return show(watch.rows, "");
+        const top = (rows) => `${rows.length} highest-ranked variants of ${q}`;
+        // In turn: the server, the rows saved with the page for this gene, the listed variants.
+        server.then((up) => (up ? fetchJson(`api/search?q=${encodeURIComponent(q)}`) : Promise.reject()))
+          .then((res) => show(res.rows, `${top(res.rows)}, found in ${res.lookup_ms} ms`))
+          .catch(() => (/^[A-Z0-9][A-Z0-9._-]*$/.test(q) ? fetchJson(`data/genes/${q}.json`) : Promise.reject())
+            .then((res) => show(res.rows, `${top(res.rows)}, saved with this page`)))
+          .catch(() => show(listed(q), `within the ${num(watch.rows.length)} listed variants`));
       }, 220);
     });
   }
@@ -352,8 +356,8 @@
           sec.hidden = false;
           $("variant-title").textContent = `Variation ${id}`;
           $("variant-id").replaceChildren();
-          $("variant-say").textContent = "This variant was not written ahead of time. Start the dashboard with " +
-            "bin/run dashboard/serve.py to look up any variant.";
+          $("variant-say").textContent = "This variant is not among those saved with this page. The project's " +
+            "server (bin/run dashboard/serve.py) looks up any variant in ClinVar.";
           $("tracks").replaceChildren();
         }));
   }
@@ -830,13 +834,21 @@
     document.querySelector("main").prepend(el("p", { class: "say" },
       `The page data could not be read (${err.message}). Run jobs/15_export.py, then open this page through dashboard/serve.py.`));
   });
-  fetchJson("api/status").then(() => { apiUp = true; }).catch(() => { apiUp = false; });
+  // A copy on a static host says what it holds.
+  server.then((up) => (up ? null : fetchJson("data/manifest.json"))).then((m) => {
+    if (!m || !m.saved) return;
+    $("saved").textContent = `This is a saved copy of the page, without the project's server: the gene box answers ` +
+      `for the ${num(m.saved.genes)} genes named here, and ${num(m.saved.variants)} variants can be opened. ` +
+      `The server looks up any variant in ClinVar.`;
+    $("saved").hidden = false;
+  }).catch(() => {});
 
   $("find").addEventListener("submit", (e) => {
     e.preventDefault();
     const q = $("find-q").value.trim();
     if (!q) return;
-    if (/^\d+$/.test(q)) return openVariant(q);
+    const id = /^(?:VCV0*)?(\d+)(?:\.\d+)?$/i.exec(q);     // a Variation ID or a VCV accession
+    if (id) return openVariant(id[1]);
     $("watch-gene").value = q;
     $("watch-gene").dispatchEvent(new Event("input"));
     $("watch").scrollIntoView({ block: "start" });

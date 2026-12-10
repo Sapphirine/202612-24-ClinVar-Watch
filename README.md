@@ -87,6 +87,7 @@ bin/run jobs/14_serving.py             # tables for fast look-ups
 bin/run jobs/15_export.py              # files for the dashboard
 bin/run jobs/17_extras.py              # look-up time and a few other measured facts
 bin/run jobs/18_demo_pick.py           # the variant opened in the live demo, picked by rule
+bin/run jobs/20_public_copy.py OUT     # a copy of the dashboard that needs no server
 ```
 
 The numbers of jobs are the order of the first build. `09_score.py` and
@@ -104,6 +105,13 @@ The dashboard. `http://127.0.0.1:8765/?v=<Variation ID>` opens one variant;
 `?only=<section>` shows one section alone (top, newest, watch, variant, disagree, evidence,
 model, pipeline) and `?gene=<symbol>` fills the watch list's gene box. The server reopens
 the look-up tables by itself after a job has rebuilt them.
+
+A copy for a static web host. `jobs/20_public_copy.py OUT` writes the page into the folder
+OUT together with the look-ups a visitor can reach from it, saved as small files: every
+variant named on the page, and for every gene named on the page the rows the gene box
+shows for it and each of those variants. When no server answers, the page reads these
+files and says in its first lines that it is a saved copy. Variants and genes that are
+not named on the page are not in the copy.
 
 A new copy is added by the schedule, not by hand:
 
