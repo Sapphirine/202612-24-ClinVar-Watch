@@ -19,9 +19,9 @@ the monthly copies once and kept one combined label per variant.
 |---|---|---|
 | 1. Parse | PySpark, lxml | A streaming parser reads each release file (up to 6 GB of compressed XML, three file layouts) one record at a time. Spark runs one file per task and writes Parquet: one row per lab report (a *submission*) per copy, and one row per variant per copy. |
 | 2. Compare | Spark SQL | Window functions put the rows of each submission and each variant in time order and flag the events: a new submission, a changed label, a withdrawn submission, and changes of ClinVar's combined label. |
-| 3. Predict | Spark MLlib, XGBoost | For every variant whose combined label is on one side of *the care-changing line* (disease-causing or likely so, against everything else), gradient-boosted trees estimate the chance that the label is on the other side within 12 months. The split is by time: the test year is never seen in training. |
+| 3. Predict | Spark MLlib, XGBoost | For every variant whose combined label is on one side of *the care-changing line* (disease-causing or likely so on one side; uncertain, likely harmless or harmless on the other), gradient-boosted trees estimate the chance that the label is on the other side within 12 months. A combined label that is conflicting or of another kind is on neither side, and such a variant gets no score: 4,271,910 of the 4,714,192 variants in the December 2026 copy are scored. The split is by time: the test year is never seen in training. |
 | 4. Explain | open language model on the laptop's GPU (llama.cpp) | For each move of a lab across the line, the model reads the lab's note before and after and picks the main kind of evidence from a fixed list of six. |
-| Schedule | Airflow | Every morning one task asks NCBI for a new copy. If there is one, the remaining tasks download it, parse it, and update every table, score and dashboard file. |
+| Schedule | Airflow | Once a day (06:00 UTC) one task asks NCBI for a new copy. If there is one, the remaining tasks download it, parse it, and update every table, score and dashboard file. |
 | Dashboard | D3.js, a small Python server | Watch list, what changed in the newest copy, the history of any variant lab by lab, where labs disagree, why labs change a label, and the checks. |
 
 ## Layout
@@ -62,10 +62,12 @@ xattr -w 'com.apple.fileprovider.ignore#P' 1 clinvar_watch_data/parquet     # sa
 
 ## Run it
 
-Requirements: Python 3.11 with `pyspark`, `pyarrow`, `lxml`, `pandas`, `scikit-learn`,
-`xgboost`; Java 17; Airflow 2.10 (its own environment is fine); `llama-server` from
-llama.cpp and a chat model in GGUF format for step 4. Paths to the Python and Java used
-are set at the top of `bin/run`.
+Requirements: Python 3.11 with the packages in `requirements.txt` (`pyspark`, `pyarrow`,
+`lxml`, `pandas`, `numpy`, `scikit-learn`, `xgboost`, in the versions the results here
+were made with); Java 17; Airflow 2.10 (its own environment is fine); `llama-server` from
+llama.cpp and a chat model in GGUF format for step 4. `bin/run` starts the Python named
+by `CLINVAR_WATCH_PYTHON` (if it is not set: a conda environment called `clinvar_watch`),
+and Spark uses the Java named by `JAVA_HOME`.
 
 ```
 bin/run jobs/00_list_ncbi.py           # list the release files at NCBI, build the file plan
@@ -85,7 +87,7 @@ bin/run jobs/12_label_sheet.py         # draw 100 changes and build labeling/lab
 bin/run jobs/13_agreement.py           # after labelling: agreement of model and hand labels
 bin/run jobs/14_serving.py             # tables for fast look-ups
 bin/run jobs/15_export.py              # files for the dashboard
-bin/run jobs/17_extras.py              # look-up time and a few other measured facts
+bin/run jobs/17_extras.py              # look-up time, crossings per cut-off and a few other measured facts
 bin/run jobs/18_demo_pick.py           # the variant opened in the live demo, picked by rule
 bin/run jobs/20_public_copy.py OUT     # a copy of the dashboard that needs no server
 ```
@@ -118,7 +120,7 @@ A new copy is added by the schedule, not by hand:
 ```
 bin/airflow setup                      # once
 bin/demo start                         # dashboard on 127.0.0.1:8765, Airflow on 127.0.0.1:8090
-bin/airflow dags unpause clinvar_watch # switch the schedule on: it runs at 6:00 every morning
+bin/airflow dags unpause clinvar_watch # switch the schedule on: it runs once a day at 06:00 UTC
 bin/airflow dags trigger clinvar_watch # or start a run now
 bin/airflow dags pause clinvar_watch   # switch it off again
 bin/demo stop

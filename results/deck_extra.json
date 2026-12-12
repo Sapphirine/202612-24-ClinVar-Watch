@@ -35,5 +35,77 @@
   "variants": 43491,
   "labelled_conflicting": 32286,
   "label_on_one_side": 11177
- }
+ },
+ "cutoff_outcomes": [
+  {
+   "month": "2015-07",
+   "variants": 121679,
+   "crossed": 1100
+  },
+  {
+   "month": "2016-07",
+   "variants": 136317,
+   "crossed": 1993
+  },
+  {
+   "month": "2017-07",
+   "variants": 298891,
+   "crossed": 2885
+  },
+  {
+   "month": "2018-07",
+   "variants": 410973,
+   "crossed": 3439
+  },
+  {
+   "month": "2019-07",
+   "variants": 494299,
+   "crossed": 2207
+  },
+  {
+   "month": "2020-07",
+   "variants": 743330,
+   "crossed": 1320
+  },
+  {
+   "month": "2021-07",
+   "variants": 968707,
+   "crossed": 2297
+  },
+  {
+   "month": "2022-07",
+   "variants": 1464496,
+   "crossed": 3116
+  },
+  {
+   "month": "2023-07",
+   "variants": 2151439,
+   "crossed": 2576
+  },
+  {
+   "month": "2024-07",
+   "variants": 2838621,
+   "crossed": 2970
+  },
+  {
+   "month": "2025-07",
+   "variants": 3431156,
+   "crossed": 1661
+  },
+  {
+   "month": "2026-07",
+   "variants": 4109001,
+   "crossed": null
+  },
+  {
+   "month": "2026-11",
+   "variants": 4267143,
+   "crossed": null
+  },
+  {
+   "month": "2026-12",
+   "variants": 4271910,
+   "crossed": null
+  }
+ ]
 }

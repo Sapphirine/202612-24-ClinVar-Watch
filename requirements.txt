@@ -1,0 +1,13 @@
+# Python 3.11. These are the versions the results in this repository were made with.
+pyspark==3.5.4
+pyarrow==26.0.1
+lxml==6.2.1
+pandas==3.1.2
+numpy==2.4.6
+scikit-learn==1.9.1
+xgboost==3.2.0
+
+# Not installed from this file:
+#   Java 17 for Spark
+#   Airflow 2.10.5 for the schedule, in an environment of its own (see bin/airflow)
+#   llama-server from llama.cpp for jobs/11_evidence_tag.py (see bin/llm_server)

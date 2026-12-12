@@ -6,11 +6,15 @@
   newest_file_gb  size of the newest release file
   earlier_crossers  how many hits of the watch list are records that had flipped sides before
   test_year_groups  how often variants of the test cut-off crossed, by what the labs reported
+  cutoff_outcomes   per cut-off of the feature table: variants on a side, and how many of them
+                    crossed the line in the next 12 months (none yet for the newest cut-offs)
 
 Writes results/deck_extra.json.
 
-Usage: python jobs/17_extras.py
+Usage: python jobs/17_extras.py                   every fact (several minutes)
+       python jobs/17_extras.py --cutoffs-only    only cutoff_outcomes; the rest is kept as it is
 """
+import argparse
 import json
 import random
 import statistics
@@ -24,10 +28,33 @@ from clinvar_watch.config import PARQUET_DIR, RESULTS_DIR  # noqa: E402
 from clinvar_watch.plan import load_plan  # noqa: E402
 
 
+def cutoff_outcomes():
+    """Per cut-off: the variants the models learn from or are tested on, and how many crossed."""
+    import pyarrow.dataset as ds
+    t = ds.dataset(str(PARQUET_DIR / "features"), partitioning="hive").to_table(
+        columns=["cutoff_month", "label"]).to_pandas()
+    rows = []
+    for month, g in t.groupby("cutoff_month", sort=True):
+        known = bool(g.label.notna().any())
+        rows.append({"month": month, "variants": int(len(g)),
+                     "crossed": int(g.label.sum()) if known else None})
+    return rows
+
+
 def main():
     import pyarrow.dataset as ds
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cutoffs-only", action="store_true",
+                    help="refresh only the count of crossings per cut-off")
+    a = ap.parse_args()
     out_file = RESULTS_DIR / "deck_extra.json"
     out = json.loads(out_file.read_text()) if out_file.exists() else {}
+
+    out["cutoff_outcomes"] = cutoff_outcomes()
+    if a.cutoffs_only:
+        out_file.write_text(json.dumps(out, indent=1))
+        print(json.dumps(out["cutoff_outcomes"]))
+        return
 
     ids = ds.dataset(str(PARQUET_DIR / "serving" / "variant_index")).to_table(columns=["variation_id"])
     ids = ids["variation_id"].to_pylist()
